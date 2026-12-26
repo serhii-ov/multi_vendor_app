@@ -1,0 +1,240 @@
+import os
+from datetime import timedelta
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env")
+
+
+def env_bool(name, default=False):
+    return os.getenv(name, str(default)).lower() in ("1", "true", "yes", "on")
+
+
+def env_list(name, default=""):
+    return [v.strip() for v in os.getenv(name, default).split(",") if v.strip()]
+
+
+SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
+DEBUG = env_bool("DJANGO_DEBUG", False)
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+
+# How many proxies (such as nginx) are in front of Django. With 0 their headers are
+# ignored, because anyone could forge them.
+NUM_PROXIES = int(os.getenv("NUM_PROXIES", "0"))
+
+# --------------------------------------------------------------------------- #
+# HTTPS: on in production, off in development
+# --------------------------------------------------------------------------- #
+HTTPS = env_bool("DJANGO_HTTPS", not DEBUG)
+SECURE_SSL_REDIRECT = HTTPS
+SESSION_COOKIE_SECURE = HTTPS
+CSRF_COOKIE_SECURE = HTTPS
+# Browsers refuse plain HTTP for this long, and it cannot be taken back. Start with an
+# hour; once HTTPS works reliably, raise it to 31536000 (a year).
+SECURE_HSTS_SECONDS = int(os.getenv("DJANGO_HSTS_SECONDS", "3600")) if HTTPS else 0
+if NUM_PROXIES:
+    # The proxy talks to Django over HTTP and says here what the browser used. It must
+    # always set this header itself, see HOW_TO_RUN.txt.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+
+    "rest_framework",
+    "rest_framework_simplejwt",
+    "drf_spectacular",
+    "drf_spectacular_sidecar",
+
+    "users.apps.UsersConfig",
+    "vendors.apps.VendorsConfig",
+    "audit.apps.AuditConfig",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.locale.LocaleMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = "config.wsgi.application"
+
+DATABASES = {
+    "default": {
+        "ENGINE": os.getenv("DB_ENGINE", "django.db.backends.sqlite3"),
+        "NAME": os.getenv("DB_NAME", str(BASE_DIR / "db.sqlite3")),
+        "USER": os.getenv("DB_USER", ""),
+        "PASSWORD": os.getenv("DB_PASSWORD", ""),
+        "HOST": os.getenv("DB_HOST", ""),
+        "PORT": os.getenv("DB_PORT", ""),
+    }
+}
+
+AUTH_USER_MODEL = "users.CustomUser"
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+
+PASSWORD_RESET_TIMEOUT = 60 * 60  # seconds a password reset link is valid
+
+LANGUAGE_CODE = "en"
+LANGUAGES = [
+    ("en", "English"),
+    ("uk", "Ukrainian"),
+    ("de", "German"),
+    ("fr", "French"),
+    ("es", "Spanish"),
+    ("pl", "Polish"),
+]
+TIME_ZONE = "UTC"
+USE_I18N = True
+USE_TZ = True
+
+STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+MEDIA_URL = "media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "users.sessions.SessionJWTAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "NUM_PROXIES": NUM_PROXIES,  # whose IP address the limits count
+    "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.ScopedRateThrottle"],
+    "DEFAULT_THROTTLE_RATES": {
+        "registration": os.getenv("THROTTLE_REGISTRATION", "10/hour"),
+        "registration_code": os.getenv("THROTTLE_REGISTRATION_CODE", "20/hour"),
+        "password_change": os.getenv("THROTTLE_PASSWORD_CHANGE", "10/hour"),
+        "password_reset": os.getenv("THROTTLE_PASSWORD_RESET", "10/hour"),
+        "password_reset_confirm": os.getenv("THROTTLE_PASSWORD_RESET_CONFIRM", "20/hour"),
+        "two_factor": os.getenv("THROTTLE_TWO_FACTOR", "20/hour"),
+        "data_export": os.getenv("THROTTLE_DATA_EXPORT", "10/hour"),
+        "account_deletion": os.getenv("THROTTLE_ACCOUNT_DELETION", "5/hour"),
+        "company_verification": os.getenv("THROTTLE_COMPANY_VERIFICATION", "10/hour"),
+        "ownership_transfer": os.getenv("THROTTLE_OWNERSHIP_TRANSFER", "5/hour"),
+        "staff_invitation": os.getenv("THROTTLE_STAFF_INVITATION", "30/hour"),
+    },
+}
+
+# Failed logins allowed within WINDOW, for the API and the admin (users/services/login.py).
+LOGIN_LIMIT = {
+    "WINDOW": timedelta(minutes=15),
+    "PER_ACCOUNT_AND_ADDRESS": 5,  # one person mistyping, or guessing
+    "PER_ACCOUNT": 20,  # one account attacked from many addresses
+    "PER_ADDRESS": 50,  # many accounts attacked from one address; an office may share one
+}
+
+# How long data is kept. Applied by "manage.py apply_retention_rules", which must run daily;
+# invitations also stop working on time without it.
+RETENTION = {
+    "INVITATION": timedelta(days=30),  # not answered
+    "TIME_OFF": timedelta(days=365),  # after it ended; the reasons can be about health
+    "CLOSED_BUSINESS": timedelta(days=365),  # after closing; it can be reopened until then
+    "ACCOUNT_ACTIVITY": timedelta(days=180),  # logins, password changes, ...
+    "BUSINESS_HISTORY": timedelta(days=730),
+}
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "USER_ID_FIELD": "id",
+    # Changing the password ends all sessions. The library checks access tokens only;
+    # our serializer adds the same check for refresh tokens.
+    "CHECK_REVOKE_TOKEN": True,
+    "TOKEN_REFRESH_SERIALIZER": "users.serializers.SessionRefreshSerializer",
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Booking Marketplace API",
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    # Another "role" field offers only some of these choices, so this one needs a name.
+    "ENUM_NAME_OVERRIDES": {"MemberRoleEnum": "vendors.models.VendorMember.Role"},
+    "SWAGGER_UI_DIST": "SIDECAR",
+    "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
+    "REDOC_DIST": "SIDECAR",
+}
+
+# --------------------------------------------------------------------------- #
+# Email / SMS
+# --------------------------------------------------------------------------- #
+EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
+EMAIL_HOST = os.getenv("EMAIL_HOST", "localhost")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@localhost")
+
+# Gets an email when a company is waiting for review in the admin site. Empty: no email.
+COMPANY_REVIEW_EMAIL = os.getenv("COMPANY_REVIEW_EMAIL", "")
+
+SMS_BACKEND = os.getenv("SMS_BACKEND", "users.sms.ConsoleSMSBackend")
+TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID", "")
+TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN", "")
+TWILIO_FROM_NUMBER = os.getenv("TWILIO_FROM_NUMBER", "")
+
+# --------------------------------------------------------------------------- #
+# Registration
+# --------------------------------------------------------------------------- #
+TERMS_VERSION = os.getenv("TERMS_VERSION", "2026-01")
+
+# The frontend page opened from the password reset email. Required in production.
+FRONTEND_PASSWORD_RESET_URL = os.getenv(
+    "FRONTEND_PASSWORD_RESET_URL",
+    "http://localhost:5173/password/reset?uid={uid}&token={token}" if DEBUG else "",
+)
+
+
+REGISTRATION = {
+    "PHONE_CODE_TTL": timedelta(minutes=10),
+    "PHONE_CODE_MAX_ATTEMPTS": 5,
+    "PHONE_CODE_RESEND_COOLDOWN": timedelta(seconds=60),
+    "PHONE_CODE_MAX_SENDS": 5,
+    "PHONE_CODE_MAX_PER_DAY": 10,  # to one number, over all sign-ups
+    # To all numbers: an emergency brake on costs. Raise it as the number of sign-ups grows.
+    "SMS_MAX_PER_HOUR": int(os.getenv("SMS_MAX_PER_HOUR", "200")),
+    "EMAIL_RESEND_COOLDOWN": timedelta(seconds=60),
+    "EMAIL_MAX_SENDS": 5,
+    "REGISTRATION_TTL": timedelta(hours=24),
+    # Set to a frontend page that POSTs the token to /api/v1/auth/register/confirm-email/,
+    # e.g. "https://app.example.com/register/confirm?token={token}".
+    "FRONTEND_CONFIRM_URL": os.getenv("FRONTEND_CONFIRM_URL", ""),
+}
