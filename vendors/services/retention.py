@@ -6,7 +6,8 @@ from django.utils import timezone
 
 from audit.services import delete_old_events
 from users.services import (
-    delete_unused_photos, purge_expired_registrations, purge_phone_quotas, unused_photos,
+    delete_unused_photos, purge_contact_changes, purge_expired_registrations, purge_phone_quotas,
+    unused_photos,
 )
 from vendors.models import StaffInvitation, TimeOff, Vendor, VendorVerification
 
@@ -19,6 +20,7 @@ def apply_retention_rules(dry_run: bool = False) -> dict[str, int]:
     with transaction.atomic():
         counts = {
             "expired sign-ups": purge_expired_registrations(),
+            "contact changes": purge_contact_changes(),
             "SMS counters": purge_phone_quotas(),
             "unanswered invitations": StaffInvitation.objects.filter(
                 created_at__lte=now - keep["INVITATION"]

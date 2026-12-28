@@ -1,0 +1,8 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hi {{ first_name }},{% endblocktranslate %}
+
+{% if kind == "email" %}{% translate "The email address of your account was changed. From now on, log in with the new one. This address gets no more emails about the account." %}
+
+{% translate "If this was not you, contact us at once: someone else has access to your account." %}{% else %}{% translate "The phone number of your account was changed." %}
+
+{% translate "If this was not you, reset your password now with \"Forgot your password?\" on the login page." %}{% endif %}
+{% endautoescape %}

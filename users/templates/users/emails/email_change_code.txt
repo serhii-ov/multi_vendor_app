@@ -1,0 +1,7 @@
+{% load i18n %}{% autoescape off %}{% translate "Someone asked to use this email address for their account on Booking Marketplace." %}
+
+{% blocktranslate %}If it was you, enter this code on your profile page: {{ code }}{% endblocktranslate %}
+{% blocktranslate %}It expires in {{ minutes }} minutes.{% endblocktranslate %}
+
+{% translate "If it was not you, ignore this email and do not give the code to anyone." %}
+{% endautoescape %}

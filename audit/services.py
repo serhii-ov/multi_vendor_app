@@ -28,7 +28,12 @@ def forget_user(user) -> None:
     business stays, without a name or email address.
     """
     account_activity(user).delete()
-    for event in AuditEvent.objects.filter(details__email=user.email):
+    forget_email(user.email)
+
+
+def forget_email(email: str) -> None:
+    """Remove the address from the invitations in the history of businesses."""
+    for event in AuditEvent.objects.filter(details__email=email):
         details = {key: value for key, value in event.details.items() if key != "email"}
         AuditEvent.objects.filter(pk=event.pk).update(details=details)
 

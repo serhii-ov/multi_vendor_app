@@ -1,0 +1,6 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hi {{ first_name }},{% endblocktranslate %}
+
+{% translate "Someone who knows your password asked to change the email address of your account. Nothing changes until the new address is confirmed." %}
+
+{% translate "If this was not you, change your password now. That cancels the request and logs out all other devices." %}
+{% endautoescape %}

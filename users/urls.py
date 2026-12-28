@@ -26,5 +26,9 @@ urlpatterns = [
     path("me/activity/", views.ActivityView.as_view(), name="me-activity"),
     path("me/export/", views.ExportAccountView.as_view(), name="me-export"),
     path("me/", views.MeView.as_view(), name="me"),
+    path("me/email/", views.ChangeEmailView.as_view(), name="me-email"),
+    path("me/email/confirm/", views.ConfirmNewEmailView.as_view(), name="me-email-confirm"),
+    path("me/phone/", views.ChangePhoneView.as_view(), name="me-phone"),
+    path("me/phone/confirm/", views.ConfirmNewPhoneView.as_view(), name="me-phone-confirm"),
     path("me/delete/", views.DeleteAccountView.as_view(), name="me-delete"),
 ]

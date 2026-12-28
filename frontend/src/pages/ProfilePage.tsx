@@ -2,6 +2,7 @@ import { useState, type ChangeEvent, type SubmitEvent } from "react";
 import { api, type User } from "../api";
 import { useAuth } from "../auth";
 import { LANGUAGES, TIMEZONE_OPTIONS, withCurrent } from "../options";
+import { ContactSection } from "./ContactSection";
 import { DataSection, TwoFactorSection } from "./SecuritySections";
 import { ErrorMessage, Field, SelectField, text, useAction } from "../ui";
 
@@ -12,6 +13,7 @@ export function ProfilePage() {
     <>
       <AccountSection user={user} />
       <DetailsSection user={user} />
+      <ContactSection user={user} />
       <PasswordSection user={user} />
       <TwoFactorSection />
       <SessionsSection />

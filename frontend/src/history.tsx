@@ -20,7 +20,7 @@ function describeChanges(changes: Record<string, [string, string] | null>): stri
 /** What happened, as the end of a sentence that starts with the person's name. */
 function describe({ action, target_name, details }: AuditEvent): string {
   const person = target_name ?? "a former user";
-  const email = String(details.email ?? "a deleted user");
+  const email = String(details.email ?? "someone whose address was removed");
   switch (action) {
     case "vendor.created": return "created the business";
     case "vendor.updated":
@@ -51,6 +51,8 @@ function describe({ action, target_name, details }: AuditEvent): string {
     case "account.two_factor_enabled": return "Two-factor login turned on";
     case "account.two_factor_disabled": return "Two-factor login turned off";
     case "account.recovery_codes_changed": return "New recovery codes created";
+    case "account.email_changed": return "Email address changed";
+    case "account.phone_changed": return "Phone number changed";
     case "account.exported": return "Personal data downloaded";
     default: return action; // added in the backend, but not here yet
   }

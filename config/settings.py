@@ -145,6 +145,8 @@ REST_FRAMEWORK = {
         "password_change": os.getenv("THROTTLE_PASSWORD_CHANGE", "10/hour"),
         "password_reset": os.getenv("THROTTLE_PASSWORD_RESET", "10/hour"),
         "password_reset_confirm": os.getenv("THROTTLE_PASSWORD_RESET_CONFIRM", "20/hour"),
+        "contact_change": os.getenv("THROTTLE_CONTACT_CHANGE", "10/hour"),
+        "contact_change_confirm": os.getenv("THROTTLE_CONTACT_CHANGE_CONFIRM", "30/hour"),
         "two_factor": os.getenv("THROTTLE_TWO_FACTOR", "20/hour"),
         "data_export": os.getenv("THROTTLE_DATA_EXPORT", "10/hour"),
         "account_deletion": os.getenv("THROTTLE_ACCOUNT_DELETION", "5/hour"),

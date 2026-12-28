@@ -126,5 +126,38 @@ export function TextAreaField({ label, hint, error, ...textarea }: FieldProps & 
   );
 }
 
+const RESEND_WAIT = 60; // seconds, as in REGISTRATION in config/settings.py
+
+/** A button that sends a code or email again, after a pause. */
+export function Resend({ label, action }: { label: string; action: () => Promise<void> }) {
+  const { pending, error, run } = useAction();
+  const [wait, setWait] = useState(RESEND_WAIT);
+  const [sent, setSent] = useState(false);
+
+  useEffect(() => {
+    if (wait <= 0) return;
+    const timer = setTimeout(() => setWait(wait - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [wait]);
+
+  async function resend() {
+    setSent(false);
+    if (await run(action)) {
+      setSent(true);
+      setWait(RESEND_WAIT);
+    }
+  }
+
+  return (
+    <>
+      <ErrorMessage error={error} />
+      {sent && <p className="message" role="status">Sent.</p>}
+      <button className="secondary" disabled={pending || wait > 0} onClick={() => void resend()}>
+        {wait > 0 ? `${label} (${wait}s)` : label}
+      </button>
+    </>
+  );
+}
+
 /** Reads a text field from a submitted form. */
 export const text = (form: FormData, name: string) => String(form.get(name) ?? "");

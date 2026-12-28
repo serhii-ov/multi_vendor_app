@@ -16,6 +16,7 @@ from rest_framework import status
 from audit.services import Action, record
 from common.validators import normalize_email
 
+from .contact_change import cancel_contact_changes
 from .exceptions import RegistrationError
 from .login import forget_failed_logins
 from .mail import send_user_mail
@@ -34,6 +35,7 @@ def set_password(user, new_password: str, reset: bool = False) -> None:
     user.set_password(new_password)
     user.save(update_fields=["password", "updated_at"])
     forget_failed_logins(user.email)
+    cancel_contact_changes(user)  # perhaps started by someone who knew the old password
     record(Action.PASSWORD_RESET if reset else Action.PASSWORD_CHANGED, actor=user)
     transaction.on_commit(
         lambda: send_user_mail(user, _("Your password was changed"), "password_changed"), robust=True

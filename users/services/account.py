@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 
 from audit.services import forget_user as forget_user_in_history
-from users.models import PendingRegistration, TwoFactor
+from users.models import ContactChange, PendingRegistration, TwoFactor
 from users.signals import account_deleting
 
 from .avatar import delete_photo_later
@@ -29,6 +29,7 @@ def delete_account(user) -> None:
 
         forget_user_in_history(user)
         TwoFactor.objects.filter(user=user).delete()
+        ContactChange.objects.filter(user=user).delete()
         PendingRegistration.objects.filter(user=user).delete()
 
         user.email = f"deleted-{user.pk}@deleted.invalid"  # .invalid never resolves (RFC 2606)

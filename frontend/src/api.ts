@@ -265,6 +265,14 @@ export const api = {
   exportAccount: () => sendAuthed<unknown>("/auth/me/export/", { method: "POST" }),
   me: () => sendAuthed<User>("/auth/me/"),
   updateMe: (input: ProfileInput) => sendAuthed<User>("/auth/me/", { method: "PATCH", json: input }),
+  changeEmail: (email: string, password: string) =>
+    sendAuthed<null>("/auth/me/email/", { method: "POST", json: { email, password } }),
+  confirmNewEmail: (code: string) =>
+    sendAuthed<User>("/auth/me/email/confirm/", { method: "POST", json: { code } }),
+  changePhone: (phone_number: string, password: string) =>
+    sendAuthed<null>("/auth/me/phone/", { method: "POST", json: { phone_number, password } }),
+  confirmNewPhone: (code: string) =>
+    sendAuthed<User>("/auth/me/phone/confirm/", { method: "POST", json: { code } }),
   uploadAvatar: async (file: File) => {
     if (file.size > 10 * 1024 * 1024) { // as in users/services/avatar.py
       throw new ApiError("The photo is too large. The limit is 10 MB.", 0);

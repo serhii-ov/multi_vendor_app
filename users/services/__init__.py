@@ -23,12 +23,16 @@ Modules:
     export               data export for the user
     mail                 sending a templated email
     password             changing and resetting a password (not part of the sign-up)
+    contact_change       changing the email or phone number of an account
     account              account deletion by the user (not part of the sign-up)
 """
 
 from .account import delete_account
 from .avatar import (
     clean_old_photos, delete_photo_later, delete_unused_photos, process_avatar, unused_photos,
+)
+from .contact_change import (
+    cancel_contact_changes, confirm_contact_change, purge_contact_changes, start_contact_change,
 )
 from .email_verification import build_confirm_url, resend_confirmation_email
 from .exceptions import RegistrationError
@@ -51,8 +55,10 @@ from .two_factor import (
 __all__ = [
     "RegistrationError",
     "build_confirm_url",
+    "cancel_contact_changes",
     "check_second_factor",
     "clean_old_photos",
+    "confirm_contact_change",
     "confirm_email",
     "delete_account",
     "delete_photo_later",
@@ -65,6 +71,7 @@ __all__ = [
     "get_user_for_reset",
     "login_succeeded",
     "process_avatar",
+    "purge_contact_changes",
     "purge_expired_registrations",
     "purge_phone_quotas",
     "renew_recovery_codes",
@@ -73,6 +80,7 @@ __all__ = [
     "resend_phone_code",
     "set_password",
     "set_up_two_factor",
+    "start_contact_change",
     "start_login",
     "start_registration",
     "two_factor_of",

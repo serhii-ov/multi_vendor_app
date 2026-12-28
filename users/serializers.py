@@ -131,6 +131,34 @@ class DeleteAccountSerializer(PasswordRequiredSerializer):
     pass
 
 
+class ChangeEmailSerializer(PasswordRequiredSerializer):
+    email = serializers.EmailField()
+
+    def validate_email(self, value):
+        value = normalize_email(value)
+        if value == self.context["request"].user.email:
+            raise serializers.ValidationError(_("This is already your email address."))
+        return value
+
+
+class ChangePhoneSerializer(PasswordRequiredSerializer):
+    phone_number = serializers.CharField(max_length=32)
+
+    def validate_phone_number(self, value):
+        value = normalize_phone(value)
+        phone_validator(value)
+        user = self.context["request"].user
+        if value == user.phone_number and user.is_phone_verified:
+            raise serializers.ValidationError(_("This is already your phone number."))
+        return value
+
+
+class ContactCodeSerializer(serializers.Serializer):
+    code = serializers.RegexField(
+        r"^\d{6}$", error_messages={"invalid": _("Enter the 6-digit code.")}
+    )
+
+
 class CodeSerializer(serializers.Serializer):
     code = serializers.CharField(max_length=32, write_only=True)
 

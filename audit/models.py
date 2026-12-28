@@ -41,6 +41,8 @@ class AuditEvent(models.Model):
         TWO_FACTOR_ENABLED = "account.two_factor_enabled"
         TWO_FACTOR_DISABLED = "account.two_factor_disabled"
         RECOVERY_CODES_CHANGED = "account.recovery_codes_changed"
+        EMAIL_CHANGED = "account.email_changed"
+        PHONE_CHANGED = "account.phone_changed"
         ACCOUNT_EXPORTED = "account.exported"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
