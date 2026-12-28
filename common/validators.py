@@ -18,6 +18,17 @@ currency_validator = RegexValidator(
     message=_("Currency must be a 3-letter ISO 4217 code, e.g. USD."),
 )
 
+# Names are put into emails to other people, and mail apps turn even a bare "example.com"
+# into a link. Any ending counts, because new ones such as ".app" keep appearing. Not
+# matched: "S.p.A.", "St. John", "Studio 2.0".
+no_links_validator = RegexValidator(
+    regex=r"://|\bwww\.|\w[.\u3002\uff0e\uff61][^\W\d_]{2,}",  # browsers read the other dots as "."
+    message=_("Names cannot contain links. If this is not a link, add a space after the dot."),
+    code="link",
+    inverse_match=True,
+    flags=re.IGNORECASE,
+)
+
 # ISO 3166-1. Must match COUNTRY_CODES in frontend/src/options.ts.
 COUNTRIES = frozenset("""
     AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN

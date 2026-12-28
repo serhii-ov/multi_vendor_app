@@ -57,6 +57,14 @@ class BusinessTests(VendorTestCase):
         self.assertEqual(res.status_code, 400)
         self.assertEqual(set(res.data), {"name", "phone_number", "timezone", "currency"})
 
+    def test_links_in_the_name_are_rejected(self):
+        res = self.call(self.stranger, "post", "list", data={
+            "name": "Salon evil.com", "timezone": "UTC", "currency": "USD",
+        })
+        self.assertEqual((res.status_code, list(res.data)), (400, ["name"]))
+        res = self.call(self.owner, "patch", "detail", self.vendor.pk, data={"name": "www.evil"})
+        self.assertEqual((res.status_code, list(res.data)), (400, ["name"]))
+
     def test_timezone_and_currency_are_required(self):
         res = self.call(self.stranger, "post", "list", data={"name": "My Shop"})
         self.assertEqual(res.status_code, 400)

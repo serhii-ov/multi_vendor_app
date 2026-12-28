@@ -8,7 +8,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from common.validators import (
-    currency_validator, phone_validator, timezone_validator,
+    currency_validator, no_links_validator, phone_validator, timezone_validator,
     )
 
 
@@ -16,7 +16,7 @@ class Vendor(models.Model):
     """A business. Its owner and staff are linked through VendorMember."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    name = models.CharField(_("name"), max_length=150)
+    name = models.CharField(_("name"), max_length=150, validators=[no_links_validator])
     description = models.TextField(_("description"), max_length=2000, blank=True, default="")
     email = models.EmailField(_("contact email"), blank=True, default="")
     phone_number = models.CharField(

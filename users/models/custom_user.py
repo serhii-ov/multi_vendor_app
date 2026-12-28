@@ -9,6 +9,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from common.validators import (
+    no_links_validator,
     normalize_email,
     phone_validator,
     timezone_validator,
@@ -34,8 +35,8 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
         validators=[phone_validator],
         help_text=_("E.164 format, e.g. +380501234567."),
     )
-    first_name = models.CharField(_("first name"), max_length=150)
-    last_name = models.CharField(_("last name"), max_length=150)
+    first_name = models.CharField(_("first name"), max_length=150, validators=[no_links_validator])
+    last_name = models.CharField(_("last name"), max_length=150, validators=[no_links_validator])
     avatar = models.ImageField(upload_to="avatars/%Y/%m/", null=True, blank=True)
 
     timezone = models.CharField(

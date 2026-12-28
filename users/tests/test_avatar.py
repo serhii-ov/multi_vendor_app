@@ -154,6 +154,12 @@ class ProfileTests(APITestCase):
         self.assertEqual(clean_old_photos(), 0)
         self.assertEqual([p.endswith(".webp") for p in self.files()], [True])
 
+    # -- names ----------------------------------------------------------------- #
+    def test_links_in_names_are_rejected(self):
+        for field in ("first_name", "last_name"):
+            res = self.patch({field: "https://evil.com"}, format="json")
+            self.assertEqual((res.status_code, list(res.data)), (400, [field]))
+
     # -- saving a profile that was loaded before another change ------------------- #
     def test_profile_save_does_not_undo_security_changes(self):
         stale = User.objects.get(pk=self.user.pk)

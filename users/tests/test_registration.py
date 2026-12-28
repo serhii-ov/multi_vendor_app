@@ -68,6 +68,12 @@ class RegistrationFlowTests(APITestCase):
         self.assertEqual(self.verify(reg_id, self.last_code()).status_code, 200)
         return reg_id
 
+    def test_links_in_names_are_rejected(self):
+        for field in ("first_name", "last_name"):
+            res = self.register(**{field: "Win a prize at evil.com"})
+            self.assertEqual((res.status_code, list(res.data)), (400, [field]))
+        self.assertFalse(PendingRegistration.objects.exists())
+
     # -- happy path ----------------------------------------------------------- #
     def test_full_flow(self):
         res = self.register()

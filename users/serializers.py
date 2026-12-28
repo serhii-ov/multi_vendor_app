@@ -14,6 +14,7 @@ from rest_framework_simplejwt.utils import get_md5_hash_password
 
 from audit.services import Action, record
 from common.validators import (
+    no_links_validator,
     normalize_email,
     normalize_phone,
     phone_validator,
@@ -29,8 +30,8 @@ User = get_user_model()
 class RegisterSerializer(serializers.Serializer):
     email = serializers.EmailField()
     phone_number = serializers.CharField(max_length=32)
-    first_name = serializers.CharField(max_length=150)
-    last_name = serializers.CharField(max_length=150)
+    first_name = serializers.CharField(max_length=150, validators=[no_links_validator])
+    last_name = serializers.CharField(max_length=150, validators=[no_links_validator])
     password = serializers.CharField(write_only=True, trim_whitespace=False)
     password_confirm = serializers.CharField(write_only=True, trim_whitespace=False)
     terms_accepted = serializers.BooleanField()
