@@ -50,7 +50,7 @@ function AccountSection({ user }: { user: User }) {
       <div className="actions">
         <label className="button secondary">
           {pending ? "Saving…" : "Upload photo"}
-          <input className="visually-hidden" type="file" accept="image/*" disabled={pending} onChange={upload} />
+          <input className="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" disabled={pending} onChange={upload} />
         </label>
         {user.avatar && (
           <button className="secondary" disabled={pending}

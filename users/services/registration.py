@@ -4,6 +4,7 @@ import logging
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import check_password
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -36,8 +37,14 @@ def start_registration(data: dict) -> PendingRegistration:
     return reg
 
 
-def confirm_email(token: str):
-    """Step 3. Creates the user and returns it."""
+def confirm_email(token: str, password: str):
+    """
+    Step 3. Creates the user and returns it.
+
+    The link proves who owns the email, the password who signed up. Both must be the same
+    person: otherwise someone could sign up with another person's email, wait for them to
+    click the link, and share the account.
+    """
     token_hash = hash_email_token(token or "")
     with transaction.atomic():
         reg = (
@@ -52,6 +59,10 @@ def confirm_email(token: str):
                 "invalid_token", status.HTTP_404_NOT_FOUND,
             )
         ensure_usable(reg, Status.AWAITING_EMAIL)
+        if not check_password(password, reg.password):
+            raise RegistrationError(
+                _("Wrong password. Enter the one you chose when signing up."), "wrong_password"
+            )
         ensure_not_taken(reg.email, reg.phone_number)
 
         user = _create_user(reg)

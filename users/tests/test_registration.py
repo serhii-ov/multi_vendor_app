@@ -34,6 +34,7 @@ NO_COOLDOWN = {
     SMS_BACKEND="users.sms.LocMemSMSBackend",
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
     TERMS_VERSION="test-1",
+    FRONTEND_CONFIRM_URL="https://app.test/register/confirm?token={token}",
 )
 class RegistrationFlowTests(APITestCase):
     def setUp(self):
@@ -49,7 +50,12 @@ class RegistrationFlowTests(APITestCase):
 
     def last_token(self):
         url = re.search(r"https?://\S+", mail.outbox[-1].body).group(0)
-        return parse_qs(urlparse(url).query)["token"][0], url
+        return parse_qs(urlparse(url).query)["token"][0]
+
+    def confirm(self, token, password=PAYLOAD["password"]):
+        return self.client.post(
+            reverse("users:register-confirm-email"), {"token": token, "password": password}, format="json"
+        )
 
     def verify(self, reg_id, code):
         return self.client.post(
@@ -63,9 +69,7 @@ class RegistrationFlowTests(APITestCase):
         return reg_id
 
     # -- happy path ----------------------------------------------------------- #
-    # Without FRONTEND_CONFIRM_URL (which .env may set) the link opens the API directly.
-    @override_settings(REGISTRATION={})
-    def test_full_flow_via_link(self):
+    def test_full_flow(self):
         res = self.register()
         self.assertEqual(res.status_code, 201, res.data)
         self.assertEqual(res.data["status"], "awaiting_phone")
@@ -81,10 +85,10 @@ class RegistrationFlowTests(APITestCase):
         self.assertEqual(mail.outbox[0].to, ["jane.doe@example.com"])
         self.assertFalse(CustomUser.objects.exists())
 
-        _token, url = self.last_token()
-        res = self.client.get(url)
+        token = self.last_token()
+        self.assertIn(f"https://app.test/register/confirm?token={token}", mail.outbox[0].body)
+        res = self.confirm(token)
         self.assertEqual(res.status_code, 200, res.data)
-        self.assertNotIn("access", res.data)
 
         user = CustomUser.objects.get()
         self.assertEqual(user.email, "jane.doe@example.com")
@@ -107,7 +111,7 @@ class RegistrationFlowTests(APITestCase):
         self.assertEqual((res.status_code, res.data["code"]), (409, "already_completed"))
 
         # Link is single-use
-        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.confirm(token).status_code, 404)
 
     def test_purge_deletes_only_expired_registrations(self):
         now = timezone.now()
@@ -122,8 +126,8 @@ class RegistrationFlowTests(APITestCase):
 
     def test_confirm_via_post_returns_jwt_and_user_can_log_in(self):
         self.run_until_email()
-        token, _ = self.last_token()
-        res = self.client.post(reverse("users:register-confirm-email"), {"token": token}, format="json")
+        token = self.last_token()
+        res = self.confirm(token)
         self.assertEqual(res.status_code, 200, res.data)
         self.assertIn("access", res.data)
 
@@ -206,7 +210,7 @@ class RegistrationFlowTests(APITestCase):
         self.assertEqual(self.verify(reg_id, "12345").status_code, 400)
 
     def test_cannot_confirm_email_before_phone(self):
-        res = self.client.post(reverse("users:register-confirm-email"), {"token": "whatever"}, format="json")
+        res = self.confirm("whatever")
         self.assertEqual(res.status_code, 404)
         self.assertFalse(CustomUser.objects.exists())
 
@@ -217,30 +221,56 @@ class RegistrationFlowTests(APITestCase):
         self.assertFalse(PendingRegistration.objects.exists())
 
     # -- step 3 --------------------------------------------------------------- #
+    def test_owner_of_the_email_cannot_complete_a_sign_up_of_someone_else(self):
+        """Else the other person would know the password of an account with this email."""
+        self.run_until_email()
+        token = self.last_token()
+        res = self.confirm(token, "password-of-the-victim")
+        self.assertEqual((res.status_code, res.data["code"]), (400, "wrong_password"))
+        self.assertEqual(self.confirm(token, "").status_code, 400)
+        url = reverse("users:register-confirm-email")
+        self.assertIn("password", self.client.post(url, {"token": token}, format="json").data)
+        self.assertFalse(CustomUser.objects.exists())
+        login = self.client.post(
+            reverse("users:token-obtain"),
+            {"email": "jane.doe@example.com", "password": PAYLOAD["password"]}, format="json",
+        )
+        self.assertEqual(login.status_code, 401)
+        # A typo does not use up the link
+        self.assertEqual(self.confirm(token).status_code, 200)
+
+    def test_opening_a_link_never_completes_a_sign_up(self):
+        self.run_until_email()
+        res = self.client.get(
+            reverse("users:register-confirm-email"),
+            {"token": self.last_token(), "password": PAYLOAD["password"]},
+        )
+        self.assertEqual(res.status_code, 405)
+        self.assertFalse(CustomUser.objects.exists())
+
     @override_settings(REGISTRATION=NO_COOLDOWN)
     def test_resent_email_replaces_old_link(self):
         reg_id = self.run_until_email()
-        old_token, _ = self.last_token()
+        old_token = self.last_token()
         res = self.client.post(reverse("users:register-resend-email"), {"registration_id": reg_id}, format="json")
         self.assertEqual(res.status_code, 200, res.data)
-        new_token, _ = self.last_token()
-        url = reverse("users:register-confirm-email")
-        self.assertEqual(self.client.post(url, {"token": old_token}, format="json").status_code, 404)
-        self.assertEqual(self.client.post(url, {"token": new_token}, format="json").status_code, 200)
+        new_token = self.last_token()
+        self.assertEqual(self.confirm(old_token).status_code, 404)
+        self.assertEqual(self.confirm(new_token).status_code, 200)
 
     def test_expired_registration(self):
         reg_id = self.run_until_email()
-        token, _ = self.last_token()
+        token = self.last_token()
         PendingRegistration.objects.filter(pk=reg_id).update(expires_at=timezone.now())
-        res = self.client.post(reverse("users:register-confirm-email"), {"token": token}, format="json")
+        res = self.confirm(token)
         self.assertEqual(res.status_code, 410)
         self.assertFalse(CustomUser.objects.exists())
 
     def test_email_taken_meanwhile_by_parallel_signup(self):
         self.run_until_email()
-        token, _ = self.last_token()
+        token = self.last_token()
         CustomUser.objects.create_user("JANE.DOE@example.com", "x", first_name="J", last_name="D")
-        res = self.client.post(reverse("users:register-confirm-email"), {"token": token}, format="json")
+        res = self.confirm(token)
         self.assertEqual(res.status_code, 409)
         self.assertEqual(CustomUser.objects.count(), 1)
 
@@ -274,8 +304,8 @@ class RegistrationFlowTests(APITestCase):
     def test_completion_removes_other_pending_signups(self):
         self.register()  # abandoned attempt
         token_reg = self.run_until_email()
-        token, _ = self.last_token()
-        self.client.post(reverse("users:register-confirm-email"), {"token": token}, format="json")
+        token = self.last_token()
+        self.confirm(token)
         self.assertEqual(list(PendingRegistration.objects.values_list("pk", flat=True)),
                          [PendingRegistration.objects.get(pk=token_reg).pk])
 

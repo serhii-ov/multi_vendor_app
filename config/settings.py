@@ -223,6 +223,12 @@ FRONTEND_PASSWORD_RESET_URL = os.getenv(
     "http://localhost:5173/password/reset?uid={uid}&token={token}" if DEBUG else "",
 )
 
+# The frontend page opened from the sign-up email. It asks for the password and POSTs it with
+# the token to /api/v1/auth/register/confirm-email/. Required in production.
+FRONTEND_CONFIRM_URL = os.getenv(
+    "FRONTEND_CONFIRM_URL",
+    "http://localhost:5173/register/confirm?token={token}" if DEBUG else "",
+)
 
 REGISTRATION = {
     "PHONE_CODE_TTL": timedelta(minutes=10),
@@ -235,7 +241,4 @@ REGISTRATION = {
     "EMAIL_RESEND_COOLDOWN": timedelta(seconds=60),
     "EMAIL_MAX_SENDS": 5,
     "REGISTRATION_TTL": timedelta(hours=24),
-    # Set to a frontend page that POSTs the token to /api/v1/auth/register/confirm-email/,
-    # e.g. "https://app.example.com/register/confirm?token={token}".
-    "FRONTEND_CONFIRM_URL": os.getenv("FRONTEND_CONFIRM_URL", ""),
 }

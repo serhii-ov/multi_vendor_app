@@ -18,8 +18,20 @@ logger = logging.getLogger(__name__)
 
 MAX_BYTES = 10 * 1024 * 1024  # also in frontend/src/api.ts
 MAX_PIXELS = 50_000_000  # a small file can unpack into a huge image
+FORMATS = ("JPEG", "PNG", "WEBP")  # also in ProfilePage.tsx and users/forms.py
 SIZE = 512  # the longest side of the saved photo
 FOLDER = "avatars"  # as in CustomUser.avatar
+
+
+def _has_allowed_signature(file) -> bool:
+    """Looks only at the first bytes. The name and content type are chosen by the sender."""
+    file.seek(0)
+    head = file.read(12)
+    file.seek(0)
+    return (
+        head.startswith((b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n"))
+        or (head[:4] == b"RIFF" and head[8:12] == b"WEBP")
+    )
 
 
 def process_avatar(file) -> ContentFile:
@@ -30,8 +42,10 @@ def process_avatar(file) -> ContentFile:
     if file.size > MAX_BYTES:
         raise ValidationError(_("The photo is too large. The limit is 10 MB."))
     try:
-        file.seek(0)
-        with Image.open(file) as image:
+        if not _has_allowed_signature(file):
+            raise ValidationError(_("The photo must be a JPEG, PNG or WebP file."))
+        # Without `formats`, Pillow tries its other decoders on a file these three reject.
+        with Image.open(file, formats=FORMATS) as image:
             if image.width * image.height > MAX_PIXELS:
                 raise ValidationError(_("The photo has too many pixels. The limit is 50 megapixels."))
             image.draft("RGB", (SIZE * 2, SIZE * 2))  # reads large JPEG files faster

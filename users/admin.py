@@ -1,8 +1,9 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
+from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from .forms import LimitedAdminLoginForm
+from .forms import AvatarField, LimitedAdminLoginForm
 from .models import CustomUser, PendingRegistration, TwoFactor
 
 admin.site.login_form = LimitedAdminLoginForm
@@ -27,6 +28,7 @@ class TwoFactorAdmin(admin.ModelAdmin):
 @admin.register(CustomUser)
 class UserAdmin(BaseUserAdmin):
     ordering = ["-created_at"]
+    formfield_overrides = {models.ImageField: {"form_class": AvatarField}}
 
     def save_model(self, request, obj, form, change):
         if not change:

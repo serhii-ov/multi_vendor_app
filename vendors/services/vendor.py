@@ -7,6 +7,7 @@ from rest_framework import status
 from audit.services import Action, record
 from vendors.models import Vendor, VendorMember, VendorVerification
 from .exceptions import VendorError
+from .verification import recheck_renamed
 from .work_time import notify_members_with_conflicts
 
 Role = VendorMember.Role
@@ -54,6 +55,8 @@ def update_vendor(vendor: Vendor, data: dict, actor=None) -> None:
         for field, value in data.items():
             setattr(vendor, field, value)
         vendor.save()
+        if "name" in data and vendor.name != old.name:  # not for administrators: they pass no data
+            recheck_renamed(vendor)
         changes = _changes(old, vendor)
         if changes:
             record(Action.VENDOR_UPDATED, vendor=vendor, actor=actor, changes=changes)

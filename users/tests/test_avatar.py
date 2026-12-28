@@ -2,11 +2,13 @@ import os
 import tempfile
 from datetime import timedelta
 from io import BytesIO
+from unittest import mock
 
+from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import override_settings
+from django.test import RequestFactory, override_settings
 from django.urls import reverse
 from PIL import Image
 from rest_framework.test import APITestCase
@@ -88,6 +90,51 @@ class ProfileTests(APITestCase):
             res = self.patch({"avatar": bad})
             self.assertEqual((res.status_code, list(res.data)), (400, ["avatar"]))
         self.assertEqual(len(self.files()), 1)
+
+    def test_jpeg_png_and_webp_are_accepted(self):
+        for fmt in ("JPEG", "PNG", "WEBP"):
+            self.assertEqual(self.patch({"avatar": photo(fmt=fmt)}).status_code, 200, fmt)
+
+    def test_jpeg_with_several_pictures_is_accepted(self):
+        """Many phones save these. Pillow calls the format MPO."""
+        out = BytesIO()
+        Image.new("RGB", (60, 60)).save(
+            out, "MPO", save_all=True, append_images=[Image.new("RGB", (60, 60))])
+        file = SimpleUploadedFile("phone.jpg", out.getvalue(), "image/jpeg")
+        self.assertEqual(self.patch({"avatar": file}).status_code, 200)
+
+    def test_other_formats_are_rejected_before_decoding(self):
+        for fmt in ("GIF", "BMP", "TIFF", "ICO", "TGA"):
+            out = BytesIO()
+            Image.new("RGB", (32, 32)).save(out, fmt)
+            # The name and content type say JPEG
+            file = SimpleUploadedFile("photo.jpg", out.getvalue(), "image/jpeg")
+            with mock.patch("PIL.Image.open") as decode:
+                res = self.patch({"avatar": file})
+            decode.assert_not_called()
+            self.assertEqual(res.status_code, 400, fmt)
+            self.assertIn("JPEG, PNG or WebP", str(res.data["avatar"]))
+        self.assertEqual(self.files(), [])
+
+    def test_admin_site_has_the_same_check(self):
+        request = RequestFactory().get("/")
+        request.user = User.objects.create_superuser(
+            "root@example.com", PASSWORD, first_name="R", last_name="T")
+        form_class = admin.site.get_model_admin(User).get_form(request, self.user, change=True)
+
+        def form(file):
+            return form_class({}, {"avatar": file}, instance=self.user)
+
+        out = BytesIO()
+        Image.new("RGB", (32, 32)).save(out, "GIF")
+        with mock.patch("PIL.Image.open") as decode:
+            errors = form(SimpleUploadedFile("a.jpg", out.getvalue(), "image/jpeg")).errors
+        decode.assert_not_called()
+        self.assertIn("JPEG, PNG or WebP", str(errors["avatar"]))
+
+        good = form(photo())
+        self.assertNotIn("avatar", good.errors)
+        self.assertTrue(good.cleaned_data["avatar"].name.endswith(".webp"))
 
     def test_unused_files_are_deleted_and_used_ones_kept(self):
         self.patch({"avatar": photo()})

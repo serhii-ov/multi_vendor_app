@@ -1,7 +1,7 @@
 from django.db import transaction
 from django.utils.translation import gettext as _
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
+from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import generics, permissions, serializers, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
@@ -95,7 +95,6 @@ class VerifyPhoneView(RegistrationView):
         reg = services.verify_phone_code(
             serializer.validated_data["registration_id"],
             serializer.validated_data["code"],
-            request=request,
         )
         return Response(RegistrationStatusSerializer(reg).data)
 
@@ -108,9 +107,7 @@ class ResendConfirmationEmailView(RegistrationView):
     def post(self, request):
         serializer = RegistrationIdSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        reg = services.resend_confirmation_email(
-            serializer.validated_data["registration_id"], request=request
-        )
+        reg = services.resend_confirmation_email(serializer.validated_data["registration_id"])
         return Response(RegistrationStatusSerializer(reg).data)
 
 
@@ -129,39 +126,27 @@ completed_response = inline_serializer(
     fields={
         "detail": serializers.CharField(),
         "user": UserSerializer(),
-        "access": serializers.CharField(required=False),
-        "refresh": serializers.CharField(required=False),
+        "access": serializers.CharField(),
+        "refresh": serializers.CharField(),
     },
 )
 
 
 class ConfirmEmailView(RegistrationView):
     """
-    Step 3: the link from the email. Completes the registration.
+    Step 3: completes the registration and returns JWT tokens to log the user in.
 
-    GET  ?token=...  - the link opened directly in a browser (no JWT returned:
-                       mail scanners also open links, so tokens must not be in this response).
-    POST {"token"}   - used by a frontend page; returns JWT tokens to log the user in.
+    The frontend page opened from the email sends the token and the password chosen in
+    step 1. There is no GET: opening a link must never create an account, see confirm_email().
     """
 
-    @extend_schema(
-        parameters=[OpenApiParameter("token", str, required=True)],
-        responses={200: completed_response},
-    )
-    def get(self, request):
-        serializer = ConfirmEmailSerializer(data=request.query_params)
-        serializer.is_valid(raise_exception=True)
-        user = services.confirm_email(serializer.validated_data["token"])
-        return Response({
-            "detail": "Registration completed. You can now log in.",
-            "user": UserSerializer(user, context={"request": request}).data,
-        })
+    throttle_scope = "registration_code"  # a mistyped password must not use up the sign-ups
 
     @extend_schema(request=ConfirmEmailSerializer, responses={200: completed_response})
     def post(self, request):
         serializer = ConfirmEmailSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = services.confirm_email(serializer.validated_data["token"])
+        user = services.confirm_email(**serializer.validated_data)
         refresh = SessionRefreshToken.for_user(user)
         return Response({
             "detail": "Registration completed.",

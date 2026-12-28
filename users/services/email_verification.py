@@ -1,12 +1,10 @@
 """Step 2 to 3: the confirmation link sent by email."""
 
-from urllib.parse import urlencode
-
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 from django.core.mail import send_mail
 from django.db import transaction
 from django.template.loader import render_to_string
-from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from rest_framework import status
@@ -21,15 +19,13 @@ from .tokens import generate_email_token, hash_email_token
 Status = PendingRegistration.Status
 
 
-def build_confirm_url(token: str, request=None) -> str:
-    template = conf("FRONTEND_CONFIRM_URL")
-    if template:
-        return template.format(token=token)
-    path = reverse("users:register-confirm-email") + "?" + urlencode({"token": token})
-    return request.build_absolute_uri(path) if request else path
+def build_confirm_url(token: str) -> str:
+    if not settings.FRONTEND_CONFIRM_URL:
+        raise ImproperlyConfigured("Set FRONTEND_CONFIRM_URL to send confirmation emails.")
+    return settings.FRONTEND_CONFIRM_URL.format(token=token)
 
 
-def send_confirmation_email(reg: PendingRegistration, request=None) -> None:
+def send_confirmation_email(reg: PendingRegistration) -> None:
     if reg.email_send_count >= conf("EMAIL_MAX_SENDS"):
         raise RegistrationError(
             _("Too many emails requested. Please start the registration again."),
@@ -51,7 +47,7 @@ def send_confirmation_email(reg: PendingRegistration, request=None) -> None:
 
     context = {
         "first_name": reg.first_name,
-        "confirm_url": build_confirm_url(token, request),
+        "confirm_url": build_confirm_url(token),
         "expires_at": reg.expires_at,
     }
     send_mail(
@@ -63,9 +59,9 @@ def send_confirmation_email(reg: PendingRegistration, request=None) -> None:
     )
 
 
-def resend_confirmation_email(registration_id, request=None) -> PendingRegistration:
+def resend_confirmation_email(registration_id) -> PendingRegistration:
     with transaction.atomic():
         reg = get_locked(registration_id)
         ensure_usable(reg, Status.AWAITING_EMAIL)
-        send_confirmation_email(reg, request)
+        send_confirmation_email(reg)
     return reg

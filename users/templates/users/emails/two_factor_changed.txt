@@ -1,0 +1,6 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hi {{ first_name }},{% endblocktranslate %}
+
+{% if enabled %}{% translate "Two-factor login was turned on for your account. From now on you need a code from your authenticator app to log in." %}{% else %}{% translate "Two-factor login was turned off for your account. Your password alone is enough to log in now." %}{% endif %}
+
+{% translate "If this was not you, reset your password now with \"Forgot your password?\" on the login page." %}
+{% endautoescape %}

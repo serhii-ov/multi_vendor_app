@@ -30,7 +30,9 @@ export function VendorForm({ vendor, onSave, onCancel }: {
   return (
     <form onSubmit={submit} onChange={() => setSaved(false)}>
       <ErrorMessage error={error} />
-      <Field label="Name" name="name" maxLength={150} defaultValue={vendor?.name} error={errors.name} />
+      <Field label="Name" name="name" maxLength={150} defaultValue={vendor?.name} error={errors.name}
+        hint={vendor?.is_verified
+          ? "If you change the name, the “Verified” badge disappears until we have checked it." : undefined} />
       <TextAreaField label="Description (optional)" name="description" maxLength={2000}
         defaultValue={vendor?.description} error={errors.description} />
       <div className="row">

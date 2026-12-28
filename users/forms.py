@@ -9,6 +9,18 @@ from audit.services import Action, record
 from . import services
 
 
+class AvatarField(forms.ImageField):
+    """Photos uploaded in the admin site get the same checks and processing as in the API."""
+
+    def to_python(self, data):
+        # Skips ImageField.to_python(), which decodes any format.
+        file = forms.FileField.to_python(self, data)
+        return services.process_avatar(file) if file else None
+
+    def widget_attrs(self, widget):
+        return {**super().widget_attrs(widget), "accept": "image/jpeg,image/png,image/webp"}
+
+
 class LimitedAdminLoginForm(AdminAuthenticationForm):
     """The admin login page, with the same login limit and two-factor codes as the API."""
 

@@ -9,7 +9,8 @@
         Confirm email
       </a>
     </p>
+    <p>You will be asked for the password you chose when signing up.</p>
     <p style="font-size: 13px; color: #555;">Or paste this link into your browser:<br>{{ confirm_url }}</p>
-    <p style="font-size: 13px; color: #555;">The link is valid until {{ expires_at|date:"DATETIME_FORMAT" }} UTC. If you did not sign up, ignore this email.</p>
+    <p style="font-size: 13px; color: #555;">The link is valid until {{ expires_at|date:"DATETIME_FORMAT" }} UTC. If you did not sign up, ignore this email: no account is created without that password.</p>
   </body>
 </html>

@@ -79,6 +79,9 @@ class VerifyPhoneSerializer(RegistrationIdSerializer):
 
 class ConfirmEmailSerializer(serializers.Serializer):
     token = serializers.CharField(max_length=128)
+    password = serializers.CharField(
+        write_only=True, trim_whitespace=False, help_text=_("The password chosen in step 1."),
+    )
 
 
 class RegistrationStatusSerializer(serializers.Serializer):
@@ -204,6 +207,8 @@ class PasswordResetConfirmSerializer(NewPasswordSerializer):
 
 class UserSerializer(serializers.ModelSerializer):
     full_name = serializers.CharField(source="get_full_name", read_only=True)
+    # Not an ImageField: that one decodes any format before validate_avatar() is called.
+    avatar = serializers.FileField(required=False, allow_null=True, max_length=100)
 
     class Meta:
         model = User

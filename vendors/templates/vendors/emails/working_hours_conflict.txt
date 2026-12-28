@@ -1,0 +1,4 @@
+{% load i18n %}{% autoescape off %}{% if reason == "restored" %}{% blocktranslate with name=vendor.name timezone=vendor.timezone %}You have access to {{ name }} again, and your working hours there apply again (time zone: {{ timezone }}).{% endblocktranslate %}{% elif reason == "reopened" %}{% blocktranslate with name=vendor.name timezone=vendor.timezone %}{{ name }} is open again, and your working hours there apply again (time zone: {{ timezone }}).{% endblocktranslate %}{% else %}{% blocktranslate with name=vendor.name timezone=vendor.timezone %}The time zone of {{ name }} is now {{ timezone }}, and your working hours there follow it.{% endblocktranslate %}{% endif %}
+
+{% blocktranslate with other=other.name %}They now overlap with your working hours at {{ other }}. Please update your hours at one of the two businesses.{% endblocktranslate %}
+{% endautoescape %}

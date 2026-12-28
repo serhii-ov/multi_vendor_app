@@ -19,8 +19,9 @@ jsonschema-specifications==2025.9.1
 multidict==7.3.0
 pillow==13.0.0
 propcache==0.5.4
+psycopg2-binary==2.9.13
 PyJWT==2.15.1
-pyotp==2.12.5
+PyOTP==2.12.5
 python-dotenv==1.2.4
 PyYAML==6.0.5
 referencing==0.37.0

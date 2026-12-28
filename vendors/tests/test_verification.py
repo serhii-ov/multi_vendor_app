@@ -79,6 +79,48 @@ class VerificationTests(RoleTestCase):
         self.submit(legal_name="Other LLC")
         self.assertFalse(self.is_verified())
 
+    def rename(self, name, user=None):
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.call(user or self.owner, "patch", "detail", self.vendor.pk, data={"name": name})
+
+    def test_renamed_business_loses_the_badge_until_reviewed_again(self):
+        self.submit()
+        self.review("approve")
+        mail.outbox.clear()
+        res = self.rename("Famous Brand", self.admin)
+        self.assertEqual((res.status_code, res.data["vendor"]["is_verified"]), (200, False))
+        self.assertFalse(self.is_verified())
+        data = self.get(self.owner).data
+        self.assertEqual((data["status"], data["reviewed_at"]), ("pending", None))
+        self.assertEqual([m.to for m in mail.outbox], [["review@example.com"]])
+        self.rename("Famous Brand 2")  # still waiting: no second email
+        self.assertEqual(len(mail.outbox), 1)
+        self.review("approve")
+        self.assertTrue(self.is_verified())
+
+    def test_other_edits_keep_the_badge(self):
+        self.submit()
+        self.review("approve")
+        name = Vendor.objects.get(pk=self.vendor.pk).name
+        res = self.call(self.owner, "patch", "detail", self.vendor.pk,
+                        data={"name": f" {name} ", "description": "Text", "currency": "EUR"})
+        self.assertTrue(res.data["vendor"]["is_verified"])
+        self.assertTrue(self.is_verified())
+
+    def test_rename_does_not_reopen_a_rejected_review(self):
+        self.submit()
+        self.review("reject", "Wrong number")
+        self.rename("Other")
+        data = self.get(self.owner).data
+        self.assertEqual((data["status"], data["review_note"]), ("rejected", "Wrong number"))
+
+    def test_reviewer_cannot_approve_a_business_renamed_meanwhile(self):
+        self.submit()
+        seen = VendorVerification.objects.get().submitted_at.isoformat()
+        self.rename("Famous Brand")
+        self.assertContains(self.review("approve", seen=seen), "changed")
+        self.assertFalse(self.is_verified())
+
     def test_reviewer_cannot_approve_details_changed_meanwhile(self):
         self.submit()
         seen = VendorVerification.objects.get().submitted_at.isoformat()

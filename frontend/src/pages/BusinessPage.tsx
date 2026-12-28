@@ -28,7 +28,8 @@ function Business({ vendorId }: { vendorId: string }) {
       <TeamSection me={me} onTransferred={setData} />
       {isManager && <InvitationsSection vendorId={vendorId} />}
       {isManager && (
-        <CompanySection vendorId={vendorId} isOwner={me.role === "owner"} onSubmitted={reload} />
+        // A new name can send the company back to review: `key` loads its status again.
+        <CompanySection key={me.vendor.name} vendorId={vendorId} isOwner={me.role === "owner"} onSubmitted={reload} />
       )}
       {isManager && <RecordsSection me={me} />}
     </>

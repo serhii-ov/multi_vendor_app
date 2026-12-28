@@ -38,6 +38,28 @@ def submit_company(vendor: Vendor, data: dict, actor) -> VendorVerification:
     return verification
 
 
+def recheck_renamed(vendor: Vendor) -> None:
+    """
+    The team has changed the name of the business, which customers see next to the badge.
+    A verified business has to be reviewed again. A new `submitted_at` also stops a reviewer
+    who still has the page with the old name open. Call inside transaction.atomic().
+    """
+    verification = VendorVerification.objects.select_for_update().filter(
+        vendor=vendor, status__in=[Status.PENDING, Status.APPROVED]
+    ).first()
+    if verification is None:
+        return
+    was_approved = verification.status == Status.APPROVED
+    verification.status = Status.PENDING
+    verification.submitted_at = timezone.now()
+    verification.reviewed_at = verification.reviewed_by = None
+    verification.review_note = ""
+    verification.save()
+    vendor.verification = verification  # is_verified may have been loaded before
+    if was_approved:  # else the reviewers already know
+        transaction.on_commit(lambda: _notify_reviewers(verification), robust=True)
+
+
 def review_company(verification: VendorVerification, approve: bool, note: str, reviewer) -> None:
     """An approval can be withdrawn later by rejecting."""
     with transaction.atomic():

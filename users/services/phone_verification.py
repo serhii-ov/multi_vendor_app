@@ -63,7 +63,7 @@ def resend_phone_code(registration_id) -> PendingRegistration:
     return reg
 
 
-def verify_phone_code(registration_id, code: str, request=None) -> PendingRegistration:
+def verify_phone_code(registration_id, code: str) -> PendingRegistration:
     """Step 2. On success the email with the confirmation link is sent."""
     
     error = None
@@ -98,5 +98,5 @@ def verify_phone_code(registration_id, code: str, request=None) -> PendingRegist
         reg.phone_code_hash = ""  # single use
         reg.status = Status.AWAITING_EMAIL
         reg.save()
-        send_confirmation_email(reg, request)
+        send_confirmation_email(reg)
     return reg

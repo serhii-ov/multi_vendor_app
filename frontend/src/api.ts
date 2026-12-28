@@ -235,8 +235,9 @@ export const api = {
     post<Registration>("/auth/register/resend-code/", { registration_id }),
   resendEmail: (registration_id: string) =>
     post<Registration>("/auth/register/resend-email/", { registration_id }),
-  confirmEmail: (token: string) =>
-    post<Tokens & { user: User }>("/auth/register/confirm-email/", { token }),
+  /** `password` is the one chosen when signing up. */
+  confirmEmail: (token: string, password: string) =>
+    post<Tokens & { user: User }>("/auth/register/confirm-email/", { token, password }),
 
   /** Fails with the code "two_factor_required" if the account also needs `code`. */
   login: (email: string, password: string, code: string) =>

@@ -12,9 +12,6 @@ DEFAULTS = {
     "EMAIL_RESEND_COOLDOWN": timedelta(seconds=60),
     "EMAIL_MAX_SENDS": 5,
     "REGISTRATION_TTL": timedelta(hours=24),
-    # e.g. "https://app.example.com/register/confirm?token={token}".
-    # Empty: the link points straight at the API confirm endpoint.
-    "FRONTEND_CONFIRM_URL": settings.REGISTRATION["FRONTEND_CONFIRM_URL"],
 }
 
 

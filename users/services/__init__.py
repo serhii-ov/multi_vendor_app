@@ -3,7 +3,7 @@ Registration flow:
 
 1. start_registration()   -> PendingRegistration created, 6-digit code sent by SMS
 2. verify_phone_code()    -> code checked, confirmation link sent by email
-3. confirm_email()        -> link clicked, CustomUser created with
+3. confirm_email()        -> link opened and password entered, CustomUser created with
                              is_phone_verified = is_email_verified = True
                              and terms_accepted_at = now
 

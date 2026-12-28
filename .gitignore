@@ -6,5 +6,6 @@ db.sqlite3
 media/
 staticfiles/
 .proto_1/
-*.txt
-!requirements.txt
+
+GUIDES/
+.multi_vendor_app/
