@@ -5,6 +5,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.utils.translation import gettext_lazy as _
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from rest_framework.throttling import BaseThrottle
 from rest_framework_simplejwt.exceptions import AuthenticationFailed
@@ -85,6 +86,11 @@ class ConfirmEmailSerializer(serializers.Serializer):
     )
 
 
+class DemoMessageSerializer(serializers.Serializer):
+    text = serializers.CharField()
+    link = serializers.CharField(allow_null=True)
+
+
 class RegistrationStatusSerializer(serializers.Serializer):
     registration_id = serializers.UUIDField(source="pk")
     status = serializers.CharField()
@@ -92,6 +98,12 @@ class RegistrationStatusSerializer(serializers.Serializer):
     phone_number = serializers.SerializerMethodField()
     phone_code_expires_at = serializers.DateTimeField()
     expires_at = serializers.DateTimeField()
+    demo_message = serializers.SerializerMethodField()
+
+    @extend_schema_field(DemoMessageSerializer(allow_null=True))
+    def get_demo_message(self, obj):
+        """The SMS or email this request has sent. Always null unless settings.DEMO_MESSAGES is on."""
+        return getattr(obj, "demo_message", None) if settings.DEMO_MESSAGES else None
 
     def get_phone_number(self, obj) -> str:
         # Masked: +380*******67

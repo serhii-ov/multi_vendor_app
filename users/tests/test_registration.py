@@ -34,6 +34,7 @@ NO_COOLDOWN = {
     SMS_BACKEND="users.sms.LocMemSMSBackend",
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
     TERMS_VERSION="test-1",
+    DEMO_MESSAGES=False,
     FRONTEND_CONFIRM_URL="https://app.test/register/confirm?token={token}",
 )
 class RegistrationFlowTests(APITestCase):
@@ -73,6 +74,27 @@ class RegistrationFlowTests(APITestCase):
             res = self.register(**{field: "Win a prize at evil.com"})
             self.assertEqual((res.status_code, list(res.data)), (400, [field]))
         self.assertFalse(PendingRegistration.objects.exists())
+
+    # -- demonstration mode --------------------------------------------------- #
+    def test_messages_are_not_in_the_response(self):
+        res = self.register()
+        self.assertIsNone(res.data["demo_message"])
+        self.assertNotIn(self.last_code(), res.content.decode().replace(res.data["registration_id"], ""))
+        res = self.verify(res.data["registration_id"], self.last_code())
+        self.assertIsNone(res.data["demo_message"])
+        self.assertNotIn(self.last_token(), res.content.decode())
+
+    @override_settings(DEMO_MESSAGES=True, REGISTRATION=NO_COOLDOWN)
+    def test_demo_shows_messages_only_to_who_requested_them(self):
+        res = self.register()
+        reg_id = res.data["registration_id"]
+        self.assertIn(self.last_code(), res.data["demo_message"]["text"])
+        res = self.client.post(reverse("users:register-resend-code"), {"registration_id": reg_id}, format="json")
+        self.assertIn(self.last_code(), res.data["demo_message"]["text"])
+        res = self.verify(reg_id, self.last_code())
+        self.assertIn(self.last_token(), res.data["demo_message"]["link"])
+        res = self.client.get(reverse("users:register-status", args=[reg_id]))
+        self.assertIsNone(res.data["demo_message"])
 
     # -- happy path ----------------------------------------------------------- #
     def test_full_flow(self):

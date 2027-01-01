@@ -53,6 +53,7 @@ def send_phone_code(reg: PendingRegistration) -> None:
             _("We could not send an SMS to this number. Check it and try again."),
             "sms_failed", status.HTTP_502_BAD_GATEWAY,
         )
+    reg.demo_message = {"text": body, "link": None}  # not stored, see DEMO_MESSAGES
 
 
 def resend_phone_code(registration_id) -> PendingRegistration:

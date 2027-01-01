@@ -27,6 +27,8 @@ export interface Registration {
   phone_number: string; // masked by the backend
   phone_code_expires_at: string | null;
   expires_at: string;
+  /** What was just sent, if the backend runs with DEMO_MESSAGES. */
+  demo_message?: { text: string; link: string | null } | null;
 }
 
 export interface RegisterInput {

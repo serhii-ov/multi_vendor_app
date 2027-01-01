@@ -57,6 +57,8 @@ def send_confirmation_email(reg: PendingRegistration) -> None:
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[reg.email],
     )
+    # Not stored, see DEMO_MESSAGES
+    reg.demo_message = {"text": _("Confirm your email address"), "link": context["confirm_url"]}
 
 
 def resend_confirmation_email(registration_id) -> PendingRegistration:
