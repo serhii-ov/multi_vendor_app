@@ -6,6 +6,7 @@ import { ErrorMessage, LoadStatus, useAction, useLoad } from "./ui";
 const FIELD_NAMES: Record<string, string> = {
   name: "name", description: "description", email: "contact email",
   phone_number: "contact phone", timezone: "time zone", currency: "currency",
+  duration_minutes: "duration in minutes", price: "price", providers: "who provides it",
 };
 
 const quoted = (value: unknown) => (value ? `“${String(value)}”` : "nothing");
@@ -44,6 +45,12 @@ function describe({ action, target_name, details }: AuditEvent): string {
     case "member.removed": return `removed ${person}`;
     case "member.left": return "left the business";
     case "ownership.transferred": return `transferred the ownership to ${person}`;
+    case "service.created": return `added the service ${quoted(details.name)}`;
+    case "service.updated":
+      return `edited the service ${quoted(details.name)}: ${
+        describeChanges(details.changes as Record<string, [string, string] | null>)}`;
+    case "service.hidden": return `hid the service ${quoted(details.name)}`;
+    case "service.shown": return `made the service ${quoted(details.name)} visible again`;
     case "account.login": return details.site === "admin" ? "Logged in to the admin site" : "Logged in";
     case "account.logout_all": return "Logged out on all devices";
     case "account.password_changed": return "Password changed";

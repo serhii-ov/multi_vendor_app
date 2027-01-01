@@ -54,6 +54,7 @@ INSTALLED_APPS = [
 
     "users.apps.UsersConfig",
     "vendors.apps.VendorsConfig",
+    "services.apps.ServicesConfig",
     "audit.apps.AuditConfig",
 ]
 

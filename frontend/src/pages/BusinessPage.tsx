@@ -4,6 +4,7 @@ import { downloadJson } from "../download";
 import { ErrorMessage, Field, LoadStatus, text, useAction, useLoad } from "../ui";
 import { ROLE_NAMES, vendorsApi, type Invitation, type Member, type Membership, type Vendor } from "../vendorsApi";
 import { CompanySection } from "./CompanySection";
+import { ServicesSection } from "./ServicesSection";
 import { VendorForm } from "./VendorForm";
 
 export function BusinessPage() {
@@ -13,6 +14,7 @@ export function BusinessPage() {
 
 function Business({ vendorId }: { vendorId: string }) {
   const { data: me, error, setData, reload } = useLoad(() => vendorsApi.detail(vendorId));
+  const [removals, setRemovals] = useState(0);
   if (!me) return <section className="card"><LoadStatus error={error} reload={reload} /></section>;
   const isManager = me.role !== "staff"; // only hides buttons: the backend checks every request
   return (
@@ -25,7 +27,9 @@ function Business({ vendorId }: { vendorId: string }) {
             onSave={async (input) => setData(await vendorsApi.update(vendorId, input))} />
         ) : <Details vendor={me.vendor} />}
       </section>
-      <TeamSection me={me} onTransferred={setData} />
+      <TeamSection me={me} onTransferred={setData} onMemberRemoved={() => setRemovals((n) => n + 1)} />
+      {/* Who leaves the team no longer provides services: `key` loads them again. */}
+      <ServicesSection key={`services-${removals}`} me={me} />
       {isManager && <InvitationsSection vendorId={vendorId} />}
       {isManager && (
         // A new name can send the company back to review: `key` loads its status again.
@@ -67,7 +71,11 @@ function Details({ vendor }: { vendor: Vendor }) {
   );
 }
 
-function TeamSection({ me, onTransferred }: { me: Membership; onTransferred: (me: Membership) => void }) {
+function TeamSection({ me, onTransferred, onMemberRemoved }: {
+  me: Membership;
+  onTransferred: (me: Membership) => void;
+  onMemberRemoved: () => void;
+}) {
   const vendorId = me.vendor.id;
   const navigate = useNavigate();
   const { data, error, setData, reload } = useLoad(() => vendorsApi.members(vendorId));
@@ -86,7 +94,10 @@ function TeamSection({ me, onTransferred }: { me: Membership; onTransferred: (me
               }}
               onRemoved={() => {
                 if (member.id === me.member_id) void navigate("/businesses");
-                else setData((all) => all && all.filter((m) => m.id !== member.id));
+                else {
+                  setData((all) => all && all.filter((m) => m.id !== member.id));
+                  onMemberRemoved();
+                }
               }} />
           ))}
         </ul>

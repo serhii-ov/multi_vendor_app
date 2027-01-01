@@ -33,6 +33,10 @@ class AuditEvent(models.Model):
         MEMBER_REMOVED = "member.removed"
         MEMBER_LEFT = "member.left"
         OWNERSHIP_TRANSFERRED = "ownership.transferred"
+        SERVICE_CREATED = "service.created"
+        SERVICE_UPDATED = "service.updated"
+        SERVICE_HIDDEN = "service.hidden"
+        SERVICE_SHOWN = "service.shown"
         # Without a business: only the user sees these
         LOGIN = "account.login"
         LOGOUT_ALL = "account.logout_all"

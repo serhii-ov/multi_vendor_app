@@ -5,6 +5,7 @@ from django.utils import timezone
 
 from audit.services import Action, record, vendor_history
 from vendors.models import Vendor, VendorMember, VendorVerification
+from vendors.signals import vendor_exporting
 
 from .team import invitations_for, pending_invitations
 
@@ -18,7 +19,7 @@ def export_vendor(vendor: Vendor, actor) -> dict:
     with transaction.atomic():
         record(Action.VENDOR_EXPORTED, vendor=vendor, actor=actor)
         members = vendor.memberships.select_related("user")
-        return {
+        data = {
             "exported_at": timezone.now(),
             "business": {field: getattr(vendor, field) for field in BUSINESS},
             "company": VendorVerification.objects.filter(vendor=vendor).values(
@@ -40,6 +41,9 @@ def export_vendor(vendor: Vendor, actor) -> dict:
                 for event in vendor_history(vendor)
             ],
         }
+        for _receiver, part in vendor_exporting.send(sender=Vendor, vendor=vendor):
+            data.update(part)
+    return data
 
 
 def export_user_data(user) -> dict:

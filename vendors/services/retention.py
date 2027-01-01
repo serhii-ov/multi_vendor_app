@@ -10,6 +10,7 @@ from users.services import (
     unused_photos,
 )
 from vendors.models import StaffInvitation, TimeOff, Vendor, VendorVerification
+from vendors.signals import vendor_erasing
 
 ERASED_NAME = "Closed business"
 
@@ -40,6 +41,7 @@ def _erase_closed_vendors(before) -> int:
     vendors = Vendor.objects.filter(is_active=False, closed_at__lt=before).exclude(name=ERASED_NAME)
     count = 0
     for vendor in vendors:
+        vendor_erasing.send(sender=Vendor, vendor=vendor)
         vendor.memberships.all().delete()
         vendor.invitations.all().delete()
         VendorVerification.objects.filter(vendor=vendor).delete()

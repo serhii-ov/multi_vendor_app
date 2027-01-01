@@ -1,4 +1,7 @@
-/** Typed calls of the vendors/ app (/api/v1/vendors/). Types match vendors/serializers.py. */
+/**
+ * Typed calls of the vendors/ and services/ apps (/api/v1/vendors/).
+ * Types match vendors/serializers.py and services/serializers.py.
+ */
 import { sendAuthed, type AuditEvent, type Page } from "./api";
 
 export type Role = "owner" | "admin" | "staff";
@@ -60,6 +63,22 @@ export interface Invitation {
   job_title: string;
   created_at: string;
 }
+
+/** Something customers can book. Hidden ones cannot be booked. */
+export interface Service {
+  id: string;
+  name: string;
+  description: string;
+  duration_minutes: number;
+  price: string; // "500.00", in the currency of the business
+  provider_ids: string[]; // ids of members
+  is_hidden: boolean;
+  created_at: string;
+}
+
+/** The numbers are sent as typed: the backend checks them. */
+export type ServiceInput =
+  Pick<Service, "name" | "description" | "price" | "provider_ids"> & { duration_minutes: string };
 
 /** An invitation the current user has received. */
 export interface MyInvitation {
@@ -140,6 +159,13 @@ export const vendorsApi = {
     post<Invitation>(`${vendorPath(vendorId)}invitations/`, input),
   cancelInvitation: (vendorId: string, id: string) =>
     remove(`${vendorPath(vendorId)}invitations/${id}/`),
+
+  services: (vendorId: string) => get<Service[]>(`${vendorPath(vendorId)}services/`),
+  createService: (vendorId: string, input: ServiceInput) =>
+    post<Service>(`${vendorPath(vendorId)}services/`, input),
+  /** Also hides and shows a service; it cannot be deleted. */
+  updateService: (vendorId: string, id: string, input: Partial<ServiceInput> | Pick<Service, "is_hidden">) =>
+    patch<Service>(`${vendorPath(vendorId)}services/${id}/`, input),
 
   workingHours: (vendorId: string, memberId: string) =>
     get<WorkingHours>(`${memberPath(vendorId, memberId)}working-hours/`),

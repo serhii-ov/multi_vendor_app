@@ -1,0 +1,158 @@
+import { useState, type SubmitEvent } from "react";
+import { ErrorMessage, Field, LoadStatus, text, TextAreaField, useAction, useLoad } from "../ui";
+import { vendorsApi, type Member, type Membership, type Service, type ServiceInput } from "../vendorsApi";
+
+const formatPrice = (price: string, currency: string) =>
+  new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(Number(price));
+
+function formatDuration(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  return [hours && `${hours} h`, minutes % 60 && `${minutes % 60} min`].filter(Boolean).join(" ");
+}
+
+/** What the business offers. The whole team sees it; the owner and admins edit it. */
+export function ServicesSection({ me }: { me: Membership }) {
+  const vendorId = me.vendor.id;
+  const isManager = me.role !== "staff";
+  const { data, error, setData, reload } = useLoad(async () => {
+    const [services, members] = await Promise.all([vendorsApi.services(vendorId), vendorsApi.members(vendorId)]);
+    return { services, members };
+  });
+  const [adding, setAdding] = useState(false);
+
+  const change = (update: (services: Service[]) => Service[]) =>
+    setData((all) => all && { ...all, services: update(all.services) });
+
+  return (
+    <section className="card">
+      <h2>Services</h2>
+      {!data ? <LoadStatus error={error} reload={reload} /> : (
+        <>
+          {data.services.length === 0 && <p>There are no services yet.</p>}
+          <ul className="list">
+            {data.services.map((service) => (
+              <ServiceItem key={service.id} me={me} service={service} members={data.members}
+                onChanged={(changed) => change((all) => all.map((s) => (s.id === changed.id ? changed : s)))} />
+            ))}
+          </ul>
+          {isManager && (adding ? (
+            <ServiceForm currency={me.vendor.currency} members={data.members} onCancel={() => setAdding(false)}
+              onSave={async (input) => {
+                const service = await vendorsApi.createService(vendorId, input);
+                change((all) => [...all, service]);
+                setAdding(false);
+              }} />
+          ) : (
+            <div className="actions"><button onClick={() => setAdding(true)}>Add a service</button></div>
+          ))}
+        </>
+      )}
+    </section>
+  );
+}
+
+function ServiceItem({ me, service, members, onChanged }: {
+  me: Membership;
+  service: Service;
+  members: Member[];
+  onChanged: (service: Service) => void;
+}) {
+  const { pending, error, run } = useAction();
+  const [editing, setEditing] = useState(false);
+  const update = async (input: Parameters<typeof vendorsApi.updateService>[2]) =>
+    onChanged(await vendorsApi.updateService(me.vendor.id, service.id, input));
+  const providers = members.filter(({ id }) => service.provider_ids.includes(id));
+
+  return (
+    <li>
+      <div className="item">
+        <div className="grow">
+          <strong>{service.name}</strong>
+          <p className="muted">
+            {formatDuration(service.duration_minutes)} · {formatPrice(service.price, me.vendor.currency)}
+          </p>
+          {service.description && <p className="pre-line">{service.description}</p>}
+          <p className="muted">
+            {providers.length > 0
+              ? `Provided by ${providers.map((m) => m.full_name).join(", ")}`
+              : "Nobody provides this service yet"}
+          </p>
+        </div>
+        {service.is_hidden && <span className="badge">Hidden</span>}
+      </div>
+      {me.role !== "staff" && !editing && (
+        <div className="actions">
+          <button className="secondary" disabled={pending} onClick={() => setEditing(true)}>Edit</button>
+          <button className="secondary" disabled={pending}
+            onClick={() => void run(() => update({ is_hidden: !service.is_hidden }))}>
+            {service.is_hidden ? "Show" : "Hide"}
+          </button>
+        </div>
+      )}
+      <ErrorMessage error={error} />
+      {editing && (
+        <ServiceForm service={service} currency={me.vendor.currency} members={members}
+          onCancel={() => setEditing(false)}
+          onSave={async (input) => {
+            await update(input);
+            setEditing(false);
+          }} />
+      )}
+    </li>
+  );
+}
+
+/** Creates a service, or edits `service` if it is given. */
+function ServiceForm({ service, currency, members, onSave, onCancel }: {
+  service?: Service;
+  currency: string;
+  members: Member[];
+  onSave: (input: ServiceInput) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const { pending, error, run } = useAction();
+  const errors = error?.fields ?? {};
+  // Someone who works alone provides everything.
+  const chosen = service?.provider_ids ?? (members.length === 1 ? members.map(({ id }) => id) : []);
+
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    void run(() => onSave({
+      name: text(form, "name"),
+      description: text(form, "description"),
+      duration_minutes: text(form, "duration_minutes"),
+      price: text(form, "price"),
+      provider_ids: form.getAll("provider_ids").map(String),
+    }));
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <ErrorMessage error={error} />
+      <Field label="Name" name="name" maxLength={150} autoFocus defaultValue={service?.name} error={errors.name} />
+      <TextAreaField label="Description (optional)" name="description" maxLength={2000}
+        defaultValue={service?.description} error={errors.description} />
+      <div className="row">
+        <Field label="Duration in minutes" name="duration_minutes" type="number" min={5} max={1440}
+          defaultValue={service?.duration_minutes} error={errors.duration_minutes} />
+        <Field label={`Price (${currency})`} name="price" type="number" min={0} max={99999999.99} step={0.01}
+          defaultValue={service?.price} error={errors.price} />
+      </div>
+      <fieldset className="day">
+        <legend>Who provides it</legend>
+        {members.map((member) => (
+          <label className="checkbox" key={member.id}>
+            <input type="checkbox" name="provider_ids" value={member.id}
+              defaultChecked={chosen.includes(member.id)} />
+            {member.full_name}{member.is_suspended && " (suspended)"}
+          </label>
+        ))}
+      </fieldset>
+      <div className="actions">
+        <button disabled={pending}>{pending ? "Saving…" : service ? "Save changes" : "Add service"}</button>
+        <button type="button" className="secondary" disabled={pending} onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  );
+}
