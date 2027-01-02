@@ -121,6 +121,13 @@ class LoginTests(APITestCase):
         self.assertEqual(self.me(new["access"]).status_code, 200)
         self.assertEqual(self.me(self.refresh(new["refresh"]).data["access"]).status_code, 200)
 
+    def test_session_of_a_user_deleted_from_the_database(self):
+        session = self.login().data
+        self.user.delete()
+        res = self.refresh(session["refresh"])
+        self.assertEqual((res.status_code, res.data["code"]), (401, "session_ended"))
+        self.assertEqual(self.me(session["access"]).status_code, 401)
+
     def test_logout_all_does_not_affect_other_users(self):
         CustomUser.objects.create_user(
             email="bob@example.com", password=PASSWORD, first_name="Bob", last_name="B"

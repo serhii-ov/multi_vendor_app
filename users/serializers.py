@@ -183,9 +183,12 @@ class SessionRefreshSerializer(TokenRefreshSerializer):
     """Rejects refresh tokens of ended sessions, and those older than the password."""
 
     def validate(self, attrs):
-        data = super().validate(attrs)
-        token = self.token_class(attrs["refresh"])
-        user = User.objects.get(pk=token[jwt_settings.USER_ID_CLAIM])
+        try:
+            data = super().validate(attrs)
+            token = self.token_class(attrs["refresh"])
+            user = User.objects.get(pk=token[jwt_settings.USER_ID_CLAIM])
+        except User.DoesNotExist as exc:  # the row was deleted, not just the account
+            raise AuthenticationFailed(_("This session has been ended."), code="session_ended") from exc
         if token.get(jwt_settings.REVOKE_TOKEN_CLAIM) != get_md5_hash_password(user.password):
             raise AuthenticationFailed(
                 _("The user's password has been changed."), code="password_changed"
