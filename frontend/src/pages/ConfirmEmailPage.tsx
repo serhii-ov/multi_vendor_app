@@ -10,7 +10,9 @@ import { ErrorMessage, Field, text, useAction } from "../ui";
  * opened the link also signed up, and not someone else with this person's email address.
  */
 export function ConfirmEmailPage() {
-  const token = useSearchParams()[0].get("token");
+  const [params] = useSearchParams();
+  const token = params.get("token");
+  const business = /^[0-9a-f-]{36}$/.exec(params.get("business") ?? "")?.[0];
   const { startSession } = useAuth();
   const navigate = useNavigate();
   const { pending, error, run } = useAction();
@@ -22,7 +24,8 @@ export function ConfirmEmailPage() {
       const { user, ...tokens } = await api.confirmEmail(token ?? "", password);
       saveRegistration(null);
       startSession(tokens, user);
-      await navigate("/", { replace: true }); // also drops the token from the address bar
+      // Back to the business where they wanted to book
+      await navigate(business ? `/b/${business}` : "/", { replace: true }); // also drops the token from the address bar
     });
   }
 

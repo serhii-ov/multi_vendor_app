@@ -69,6 +69,12 @@ const moveTimes = (path: string): TimeSource => ({
   nextFreeDay: (after, providerId) => sendAuthed(path + nextDayPath(after, providerId)),
 });
 
+/** For a new booking of a service. `path` is that of the service. */
+const newTimes = (path: string, get: typeof send): TimeSource => ({
+  freeTimes: (date) => get(`${path}free-times/?date=${date}`),
+  nextFreeDay: (after, providerId) => get(path + nextDayPath(after, providerId)),
+});
+
 const vendorPath = (vendorId: string) => `/vendors/${encodeURIComponent(vendorId)}/bookings/`;
 
 const publicPath = (vendorId: string, serviceId: string) =>
@@ -76,10 +82,10 @@ const publicPath = (vendorId: string, serviceId: string) =>
 
 export const bookingsApi = {
   /** Of a service. Works without logging in. */
-  times: (vendorId: string, serviceId: string): TimeSource => ({
-    freeTimes: (date) => send(`${publicPath(vendorId, serviceId)}free-times/?date=${date}`),
-    nextFreeDay: (after, providerId) => send(publicPath(vendorId, serviceId) + nextDayPath(after, providerId)),
-  }),
+  times: (vendorId: string, serviceId: string) => newTimes(publicPath(vendorId, serviceId), send),
+  /** For the team: also those that are too soon for customers. */
+  timesForTeam: (vendorId: string, serviceId: string) =>
+    newTimes(`/vendors/${encodeURIComponent(vendorId)}/services/${serviceId}/`, sendAuthed),
 
   create: (input: BookingInput) => sendAuthed<MyBooking>("/bookings/", { method: "POST", json: input }),
   mine: (when: When, page: number) => sendAuthed<Page<MyBooking>>(`/bookings/?when=${when}&page=${page}`),
@@ -92,6 +98,10 @@ export const bookingsApi = {
   /** Staff get only the bookings with them. */
   ofVendor: (vendorId: string, when: When, page: number) =>
     sendAuthed<Page<VendorBooking>>(`${vendorPath(vendorId)}?when=${when}&page=${page}`),
+  /** All on one day, without cancelled ones. `personId` "": everyone. */
+  dayOfVendor: (vendorId: string, date: string, personId: string) =>
+    sendAuthed<VendorBooking[]>(
+      `${vendorPath(vendorId)}day/?date=${date}${personId && `&provider_id=${encodeURIComponent(personId)}`}`),
   enter: (vendorId: string, input: EnteredBookingInput) =>
     sendAuthed<VendorBooking>(vendorPath(vendorId), { method: "POST", json: input }),
   moveTimesOfVendor: (vendorId: string, id: string) => moveTimes(`${vendorPath(vendorId)}${id}/time/`),

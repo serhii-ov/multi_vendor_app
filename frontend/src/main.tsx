@@ -44,10 +44,10 @@ function Layout() {
 /** Who opens a link, for example in an email, without being logged in gets there afterwards. */
 function UsersOnly() {
   const { user } = useAuth();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   // Not after logging out: the next person may not be allowed to see the page.
   const [openedByGuest] = useState(!user);
-  return user ? <Outlet /> : <Navigate to="/login" replace state={openedByGuest ? { from: pathname } : null} />;
+  return user ? <Outlet /> : <Navigate to="/login" replace state={openedByGuest ? { from: pathname + search } : null} />;
 }
 
 /** After logging in, people return to the page that sent them here, such as that of a business. */

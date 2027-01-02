@@ -238,12 +238,13 @@ const post = <T>(path: string, json: unknown) => send<T>(path, { method: "POST",
 
 export const api = {
   register: (input: RegisterInput) => post<Registration>("/auth/register/", input),
-  verifyPhone: (registration_id: string, code: string) =>
-    post<Registration>("/auth/register/verify-phone/", { registration_id, code }),
+  /** `business`: id of the one to whose page the link in the email leads back. */
+  verifyPhone: (registration_id: string, code: string, business?: string) =>
+    post<Registration>("/auth/register/verify-phone/", { registration_id, code, business }),
   resendCode: (registration_id: string) =>
     post<Registration>("/auth/register/resend-code/", { registration_id }),
-  resendEmail: (registration_id: string) =>
-    post<Registration>("/auth/register/resend-email/", { registration_id }),
+  resendEmail: (registration_id: string, business?: string) =>
+    post<Registration>("/auth/register/resend-email/", { registration_id, business }),
   /** `password` is the one chosen when signing up. */
   confirmEmail: (token: string, password: string) =>
     post<Tokens & { user: User }>("/auth/register/confirm-email/", { token, password }),

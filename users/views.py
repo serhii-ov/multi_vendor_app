@@ -30,7 +30,7 @@ from .serializers import (
     PasswordResetSerializer,
     RegisterSerializer,
     RegistrationIdSerializer,
-    RegistrationStatusSerializer,
+    RegistrationStatusSerializer, SendEmailSerializer,
     UserSerializer,
     VerifyPhoneSerializer,
 )
@@ -97,22 +97,19 @@ class VerifyPhoneView(RegistrationView):
     def post(self, request):
         serializer = VerifyPhoneSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        reg = services.verify_phone_code(
-            serializer.validated_data["registration_id"],
-            serializer.validated_data["code"],
-        )
+        reg = services.verify_phone_code(**serializer.validated_data)
         return Response(RegistrationStatusSerializer(reg).data)
 
 
 class ResendConfirmationEmailView(RegistrationView):
     @extend_schema(
-            request=RegistrationIdSerializer, 
+            request=SendEmailSerializer, 
             responses={200: RegistrationStatusSerializer},
             )
     def post(self, request):
-        serializer = RegistrationIdSerializer(data=request.data)
+        serializer = SendEmailSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        reg = services.resend_confirmation_email(serializer.validated_data["registration_id"])
+        reg = services.resend_confirmation_email(**serializer.validated_data)
         return Response(RegistrationStatusSerializer(reg).data)
 
 

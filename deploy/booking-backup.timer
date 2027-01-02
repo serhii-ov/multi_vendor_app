@@ -1,0 +1,10 @@
+[Unit]
+Description=Booking Marketplace: backup every night
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+# After the server was off at that time
+Persistent=true
+
+[Install]
+WantedBy=timers.target

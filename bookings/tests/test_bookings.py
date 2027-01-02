@@ -346,7 +346,7 @@ class LeavingTests(BookingTestCase):
 
     def test_deleting_accounts(self):
         done = self.booked("09:00")
-        self.set_now("2027-01-04T10:30")
+        self.set_now("2027-01-04T09:00")
         self.set_status(done, "completed")
         future = self.booked("11:00")
         delete_account(self.customer)

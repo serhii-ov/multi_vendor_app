@@ -93,8 +93,8 @@ class CalculationTests(FreeTimesTestCase):
         self.assertEqual(self.times(), ["09:00"])
 
     def test_past_times(self):
-        self.work(4, "11:00", "14:00")
-        self.assertEqual(self.times("2027-01-01"), ["12:15", "12:30", "12:45", "13:00"])
+        self.work(4, "11:00", "15:00")
+        self.assertEqual(self.times("2027-01-01"), ["14:00"])  # 2 hours from now
         self.assertEqual(self.times("2026-12-25"), [])
         self.assertEqual(self.times("0001-01-01"), [])
 
@@ -212,7 +212,7 @@ class NextFreeDayTests(FreeTimesTestCase):
         self.assertEqual(self.day(service=self.make(90, self.staff_member)), "2027-01-06")
 
     def test_today_and_earlier_days(self):
-        self.work(4, "09:00", "14:00")  # Friday, today
+        self.work(4, "09:00", "15:00")  # Friday, today
         self.assertEqual(self.day("2026-12-31"), "2027-01-01")
         self.assertEqual(self.day("0001-01-01"), "2027-01-01")
         self.set_now("2027-01-01T13:30")

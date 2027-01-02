@@ -53,7 +53,7 @@ function AffectedBookings({ count, vendorId }: { count: number; vendorId: string
     <p className="message error" role="alert">
       {count === 1 ? "1 booking with you does" : `${count} bookings with you do`} not fit your work time. Nothing
       was cancelled and the customers do not know.{" "}
-      <Link to={`/businesses/${vendorId}/bookings`}>See your bookings</Link>
+      <Link to={`/businesses/${vendorId}/bookings?view=upcoming`}>See your bookings</Link>
     </p>
   );
 }

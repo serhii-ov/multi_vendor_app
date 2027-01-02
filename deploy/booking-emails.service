@@ -1,0 +1,18 @@
+[Unit]
+Description=Booking Marketplace: emails and reminders
+After=network-online.target postgresql.service
+Wants=network-online.target
+OnFailure=booking-alert@%n.service
+
+[Service]
+User=booking
+WorkingDirectory=/srv/booking
+ExecStart=/srv/booking/.multi_vendor_app/bin/python manage.py send_emails --watch
+Restart=always
+RestartSec=10
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

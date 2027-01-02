@@ -73,7 +73,15 @@ class RegistrationIdSerializer(serializers.Serializer):
     registration_id = serializers.UUIDField()
 
 
-class VerifyPhoneSerializer(RegistrationIdSerializer):
+class SendEmailSerializer(RegistrationIdSerializer):
+    # An id and not an address, so that our emails cannot be made to link to other sites.
+    business = serializers.UUIDField(
+        required=False, allow_null=True,
+        help_text="Id of a business. The link in the email then leads back to its page.",
+    )
+
+
+class VerifyPhoneSerializer(SendEmailSerializer):
     code = serializers.RegexField(
         r"^\d{6}$", error_messages={"invalid": _("Enter the 6-digit code.")}
     )

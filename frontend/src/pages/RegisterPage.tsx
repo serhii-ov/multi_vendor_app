@@ -1,5 +1,5 @@
 import { useState, type SubmitEvent } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { api, type Registration } from "../api";
 import { browserLanguage, browserTimezone, LANGUAGES, TIMEZONES } from "../options";
 import { loadRegistration, saveRegistration } from "../registrationStore";
@@ -8,14 +8,17 @@ import { DemoBox, ErrorMessage, Field, Resend, SelectField, text, useAction } fr
 /** Sign-up steps 1 and 2. Step 3 is the link in the email: ConfirmEmailPage. */
 export function RegisterPage() {
   const [registration, setRegistration] = useState(loadRegistration);
+  const from = (useLocation().state as { from?: string } | null)?.from;
+  const business = /^\/b\/([0-9a-f-]{36})$/.exec(from ?? "")?.[1] ?? registration?.business;
 
   function update(next: Registration | null) {
-    saveRegistration(next);
-    setRegistration(next);
+    const saved = next && { ...next, business };
+    saveRegistration(saved);
+    setRegistration(saved);
   }
 
   if (!registration) return <DetailsStep onDone={update} />;
-  const props = { registration, onDone: update, onRestart: () => update(null) };
+  const props = { registration, business, onDone: update, onRestart: () => update(null) };
   return registration.status === "awaiting_phone"
     ? <PhoneStep {...props} />
     : <EmailStep {...props} />;
@@ -24,6 +27,7 @@ export function RegisterPage() {
 function DetailsStep({ onDone }: { onDone: (registration: Registration) => void }) {
   const { pending, error, run } = useAction();
   const errors = error?.fields ?? {};
+  const { state } = useLocation(); // where to go afterwards
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -77,24 +81,25 @@ function DetailsStep({ onDone }: { onDone: (registration: Registration) => void 
         </p>
         <button disabled={pending}>{pending ? "Sending code…" : "Continue"}</button>
       </form>
-      <p>Already have an account? <Link to="/login">Log in</Link></p>
+      <p>Already have an account? <Link to="/login" state={state}>Log in</Link></p>
     </section>
   );
 }
 
 interface StepProps {
   registration: Registration;
+  business?: string; // the link in the email leads back to its page
   onDone: (registration: Registration) => void;
   onRestart: () => void;
 }
 
-function PhoneStep({ registration, onDone, onRestart }: StepProps) {
+function PhoneStep({ registration, business, onDone, onRestart }: StepProps) {
   const { pending, error, run } = useAction();
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const code = text(new FormData(event.currentTarget), "code").trim();
-    void run(async () => onDone(await api.verifyPhone(registration.registration_id, code)));
+    void run(async () => onDone(await api.verifyPhone(registration.registration_id, code, business)));
   }
 
   return (
@@ -116,7 +121,7 @@ function PhoneStep({ registration, onDone, onRestart }: StepProps) {
   );
 }
 
-function EmailStep({ registration, onDone, onRestart }: StepProps) {
+function EmailStep({ registration, business, onDone, onRestart }: StepProps) {
   return (
     <section className="card narrow">
       <p className="step">Step 3 of 3</p>
@@ -127,7 +132,7 @@ function EmailStep({ registration, onDone, onRestart }: StepProps) {
       </p>
       <DemoBox kind="email" to={registration.email} message={registration.demo_message} />
       <Resend label="Send the email again"
-        action={async () => onDone(await api.resendEmail(registration.registration_id))} />
+        action={async () => onDone(await api.resendEmail(registration.registration_id, business))} />
       <button className="link" onClick={onRestart}>Start again with other details</button>
     </section>
   );

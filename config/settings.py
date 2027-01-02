@@ -38,6 +38,8 @@ if NUM_PROXIES:
     # The proxy talks to Django over HTTP and says here what the browser used. It must
     # always set this header itself, see HOW_TO_RUN.txt.
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# Other sites on subdomains, and a list built into browsers: not ours to decide here.
+SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -226,6 +228,27 @@ DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@localhost")
 
 # Gets an email when a company, a review or a complaint is waiting in the admin site. Empty: no email.
 COMPANY_REVIEW_EMAIL = os.getenv("COMPANY_REVIEW_EMAIL", "")
+
+# Gets an email when something breaks on the server, see common/alerts.py. Empty: no email.
+ALERT_EMAIL = os.getenv("ALERT_EMAIL", "")
+
+# Everything goes to the log of the server, and errors to ALERT_EMAIL too. The level stays at
+# WARNING: some libraries would otherwise log what they send, such as SMS codes.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"line": {"format": "{levelname} {name}: {message}", "style": "{"}},
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "line"},
+        "alert": {"class": "common.alerts.AlertHandler", "level": "ERROR"},
+    },
+    "root": {"handlers": ["console", "alert"], "level": "WARNING"},
+    "loggers": {
+        "django": {"handlers": [], "level": "INFO", "propagate": True},
+        # Strangers trying addresses at random, not an error of ours
+        "django.security.DisallowedHost": {"handlers": [], "level": "CRITICAL", "propagate": False},
+    },
+}
 
 # For demonstrations: the sign-up and profile pages show the SMS codes and emails themselves.
 # Anyone could then use a phone number or email that is not theirs, so it never works in production.

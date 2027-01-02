@@ -38,7 +38,7 @@ export function EnterBooking({ me, onEntered, onCancel }: {
       <h2>Add a booking</h2>
       <SelectField label="Service" value={service.id} onChange={(event) => setServiceId(event.target.value)}
         options={services.map((s): [string, string] => [s.id, s.name])} />
-      <TimePicker key={service.id} vendor={vendor} times={bookingsApi.times(vendor.id, service.id)} anyone={isManager}
+      <TimePicker key={service.id} vendor={vendor} times={bookingsApi.timesForTeam(vendor.id, service.id)} anyone={isManager}
         providers={vendor.staff.filter(({ id }) => service.provider_ids.includes(id) && canEnter(id))}>
         {({ starts_at, provider_id, personName }, { pending, errors, save }) => {
           function submit(event: SubmitEvent<HTMLFormElement>) {

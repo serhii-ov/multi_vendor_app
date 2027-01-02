@@ -158,7 +158,7 @@ class EmailTests(EmailTestCase):
         with self.settings(FRONTEND_URL="https://site.test"):
             emails = self.sent(self.book)
             self.assertIn("\nhttps://site.test/bookings\n", emails[self.customer.email].body)
-            self.assertIn(f"\nhttps://site.test/businesses/{self.vendor.pk}/bookings\n", emails[self.staff.email].body)
+            self.assertIn(f"\nhttps://site.test/businesses/{self.vendor.pk}/bookings?date=2027-01-04\n", emails[self.staff.email].body)
             emails = self.sent(self.set_status, Booking.objects.get(), "cancelled")
             self.assertIn(f"\nhttps://site.test/b/{self.vendor.pk}\n", emails[self.customer.email].body)
         with self.settings(FRONTEND_URL=""):

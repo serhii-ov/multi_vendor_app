@@ -23,28 +23,27 @@ interface Listed {
   starts_at: string;
 }
 
-/** Upcoming bookings, or past and cancelled ones, page by page. */
-export function BookingList<T extends Listed>({ load, children }: {
-  load: (when: When, page: number) => Promise<Page<T>>;
-  children: (booking: T, onChanged: (booking: T) => void) => ReactNode;
+const VIEW_NAMES = { day: "Day", upcoming: "Upcoming", past: "Past and cancelled" };
+
+export function ViewButtons<V extends keyof typeof VIEW_NAMES>({ views, view, onChange }: {
+  views: V[];
+  view: V;
+  onChange: (view: V) => void;
 }) {
-  const [when, setWhen] = useState<When>("upcoming");
   return (
-    <>
-      <div className="actions">
-        {(["upcoming", "past"] as const).map((value) => (
-          <button key={value} className={value === when ? undefined : "secondary"} aria-pressed={value === when}
-            onClick={() => setWhen(value)}>
-            {value === "upcoming" ? "Upcoming" : "Past and cancelled"}
-          </button>
-        ))}
-      </div>
-      <Pages key={when} when={when} load={(page) => load(when, page)}>{children}</Pages>
-    </>
+    <div className="actions">
+      {views.map((value) => (
+        <button key={value} className={value === view ? undefined : "secondary"} aria-pressed={value === view}
+          onClick={() => onChange(value)}>
+          {VIEW_NAMES[value]}
+        </button>
+      ))}
+    </div>
   );
 }
 
-function Pages<T extends Listed>({ when, load, children }: {
+/** Upcoming bookings, or past and cancelled ones, page by page. Give it `when` as its key. */
+export function BookingList<T extends Listed>({ when, load, children }: {
   when: When;
   load: (page: number) => Promise<Page<T>>;
   children: (booking: T, onChanged: (booking: T) => void) => ReactNode;

@@ -1,0 +1,8 @@
+[Unit]
+Description=Booking Marketplace: email that %i failed
+
+[Service]
+Type=oneshot
+User=booking
+WorkingDirectory=/srv/booking
+ExecStart=/srv/booking/.multi_vendor_app/bin/python manage.py send_alert "%i failed"

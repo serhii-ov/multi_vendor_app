@@ -1,0 +1,10 @@
+[Unit]
+Description=Booking Marketplace: delete old data
+After=postgresql.service
+OnFailure=booking-alert@%n.service
+
+[Service]
+Type=oneshot
+User=booking
+WorkingDirectory=/srv/booking
+ExecStart=/srv/booking/.multi_vendor_app/bin/python manage.py apply_retention_rules

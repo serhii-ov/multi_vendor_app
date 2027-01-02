@@ -19,13 +19,16 @@ from .tokens import generate_email_token, hash_email_token
 Status = PendingRegistration.Status
 
 
-def build_confirm_url(token: str) -> str:
+def build_confirm_url(token: str, business=None) -> str:
+    """`business`: id of the one whose page the person came from, to return there afterwards."""
     if not settings.FRONTEND_CONFIRM_URL:
         raise ImproperlyConfigured("Set FRONTEND_CONFIRM_URL to send confirmation emails.")
-    return settings.FRONTEND_CONFIRM_URL.format(token=token)
+    url = settings.FRONTEND_CONFIRM_URL.format(token=token)
+    return f"{url}&business={business}" if business else url
 
 
-def send_confirmation_email(reg: PendingRegistration) -> None:
+def send_confirmation_email(reg: PendingRegistration, business=None) -> None:
+    """`business`: see build_confirm_url()."""
     if reg.email_send_count >= conf("EMAIL_MAX_SENDS"):
         raise RegistrationError(
             _("Too many emails requested. Please start the registration again."),
@@ -47,7 +50,7 @@ def send_confirmation_email(reg: PendingRegistration) -> None:
 
     context = {
         "first_name": reg.first_name,
-        "confirm_url": build_confirm_url(token),
+        "confirm_url": build_confirm_url(token, business),
         "expires_at": reg.expires_at,
     }
     subject = _("Confirm your email address")
@@ -60,9 +63,9 @@ def send_confirmation_email(reg: PendingRegistration) -> None:
     reg.demo_message = {"text": f"{subject}\n\n{body}", "link": context["confirm_url"]}
 
 
-def resend_confirmation_email(registration_id) -> PendingRegistration:
+def resend_confirmation_email(registration_id, business=None) -> PendingRegistration:
     with transaction.atomic():
         reg = get_locked(registration_id)
         ensure_usable(reg, Status.AWAITING_EMAIL)
-        send_confirmation_email(reg)
+        send_confirmation_email(reg, business)
     return reg

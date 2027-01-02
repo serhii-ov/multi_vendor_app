@@ -69,10 +69,17 @@ def send_affected(member: VendorMember, bookings: list[Booking]) -> None:
         owner.user.email,
         _("Bookings with %(person)s need your attention") % {"person": person},
         render_to_string("bookings/emails/affected.txt", {
-            "person": person, "name": vendor.name, "link": page_link(f"businesses/{vendor.pk}/bookings"),
+            "person": person, "name": vendor.name, "link": page_link(f"businesses/{vendor.pk}/bookings?view=upcoming"),
             "bookings": [{"when": _format(b.starts_at, b), "service_name": b.service_name} for b in bookings],
         }),
     )
+
+
+def _shown_at(booking: Booking) -> str:
+    """Where the page with the bookings of a business shows this one."""
+    if booking.status == Booking.Status.CANCELLED:
+        return "view=past"
+    return f"date={booking.starts_at.astimezone(ZoneInfo(booking.vendor.timezone)).date()}"
 
 
 def _format(moment, booking: Booking) -> str:
@@ -94,7 +101,7 @@ def _send(user, subject: str, template: str, booking: Booking, context=None, sta
         "price": format_price(booking.price, booking.currency),
         "when": f"{date_format(local, 'l')}, {when}",
         "my_bookings_url": page_link("bookings"),
-        "vendor_bookings_url": page_link(f"businesses/{booking.vendor_id}/bookings"),
+        "vendor_bookings_url": page_link(f"businesses/{booking.vendor_id}/bookings?{_shown_at(booking)}"),
         "page_url": page_link(f"b/{booking.vendor_id}"),
         **(context or {}),
     })

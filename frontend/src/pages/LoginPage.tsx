@@ -1,11 +1,12 @@
 import { useState, type SubmitEvent } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { ApiError } from "../api";
 import { useAuth } from "../auth";
 import { ErrorMessage, Field, text, useAction } from "../ui";
 
 export function LoginPage() {
   const { login, notice } = useAuth();
+  const { state } = useLocation(); // where to go afterwards
   const { pending, error, run } = useAction();
   const [needsCode, setNeedsCode] = useState(false);
 
@@ -37,7 +38,7 @@ export function LoginPage() {
         <button disabled={pending}>{pending ? "Logging in…" : "Log in"}</button>
       </form>
       <p><Link to="/password/forgot">Forgot your password?</Link></p>
-      <p>No account yet? <Link to="/register">Sign up</Link></p>
+      <p>No account yet? <Link to="/register" state={state}>Sign up</Link></p>
     </section>
   );
 }

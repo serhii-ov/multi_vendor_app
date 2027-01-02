@@ -1,7 +1,7 @@
 """Making, moving, cancelling and finishing bookings. Access is checked in the views."""
 
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
@@ -18,7 +18,9 @@ from vendors.models import Vendor, VendorMember
 from vendors.services import VendorError
 
 from .emails import send_affected, send_cancelled, send_created, send_moved, send_reminder
-from .free_times import MAX_DAYS_AHEAD, as_booked, free_times, works_at
+from .free_times import (
+    CUSTOMER_NOTICE, MAX_DAYS_AHEAD, NO_NOTICE, as_booked, day_span, free_times, works_at,
+)
 from .models import Booking
 
 Status = Booking.Status
@@ -33,7 +35,7 @@ def create_booking(customer, service: Service, starts_at: datetime, member_id=No
     Book `service`, with any free person if `member_id` is None. `seen_price` is the (price,
     currency) the customer saw: if it has changed since, nothing is booked.
     """
-    return _create(service, starts_at, member_id, seen_price, customer=customer)
+    return _create(service, starts_at, member_id, seen_price, CUSTOMER_NOTICE, customer=customer)
 
 
 def enter_booking(
@@ -41,10 +43,11 @@ def enter_booking(
     seen_price=None,
 ) -> Booking:
     """The business books a free time for someone without an account, who called or came by."""
-    return _create(service, starts_at, member_id, seen_price, actor=actor, guest_name=name, guest_phone=phone)
+    return _create(
+        service, starts_at, member_id, seen_price, NO_NOTICE, actor=actor, guest_name=name, guest_phone=phone)
 
 
-def _create(service, starts_at, member_id, seen_price, actor=None, **customer) -> Booking:
+def _create(service, starts_at, member_id, seen_price, notice, actor=None, **customer) -> Booking:
     """`customer` are the fields that say who comes: `customer`, or `guest_name` and `guest_phone`."""
     with _saving():
         service = _lock_calendar(customer.get("customer"), service)
@@ -53,7 +56,7 @@ def _create(service, starts_at, member_id, seen_price, actor=None, **customer) -
                 _("The price has changed. Reload the page to see the new one."),
                 "price_changed", status.HTTP_409_CONFLICT,
             )
-        provider = _choose_provider(service, starts_at, member_id)
+        provider = _choose_provider(service, starts_at, member_id, notice)
         ends_at = starts_at + timedelta(minutes=service.duration_minutes)
         booking = Booking.objects.create(
             vendor=service.vendor, service=service, provider=provider,
@@ -88,7 +91,9 @@ def move_booking(booking: Booking, starts_at: datetime, side: str, member_id=Non
         service = _lock_calendar(booking.customer, booking.service)
         booking = _lock_confirmed(booking)
         _refuse_if_begun(booking)
-        provider = _choose_provider(as_booked(booking, service), starts_at, member_id, moving=booking)
+        provider = _choose_provider(
+            as_booked(booking, service), starts_at, member_id,
+            CUSTOMER_NOTICE if side == Side.CUSTOMER else NO_NOTICE, moving=booking)
         old_start, old_provider = booking.starts_at, booking.provider
         shift = starts_at - old_start
         booking.provider = provider
@@ -185,7 +190,9 @@ def _lock_calendar(customer, service: Service) -> Service:
     return locked
 
 
-def _choose_provider(service: Service, starts_at: datetime, member_id, moving: Booking | None = None):
+def _choose_provider(
+    service: Service, starts_at: datetime, member_id, notice: timedelta, moving: Booking | None = None,
+):
     """
     The chosen person, or the one `moving` is with, or the one with the fewest bookings that
     day. Raises if not free.
@@ -193,6 +200,12 @@ def _choose_provider(service: Service, starts_at: datetime, member_id, moving: B
     now = timezone.now()
     if not now < starts_at < now + timedelta(days=MAX_DAYS_AHEAD + 1):
         raise _not_free()
+    if starts_at < now + notice:  # a page that was open for a while
+        raise VendorError(
+            _("This time is too soon to book online: at least %(hours)s hours are needed. Please "
+              "choose a later one, or call the business.") % {"hours": notice // timedelta(hours=1)},
+            "too_soon", status.HTTP_409_CONFLICT,
+        )
     day = starts_at.astimezone(ZoneInfo(service.vendor.timezone)).date()
     free = next((t["provider_ids"] for t in free_times(service, day, moving) if t["starts_at"] == starts_at), [])
     if member_id is not None:
@@ -337,6 +350,16 @@ def list_bookings(bookings, upcoming: bool):
     if upcoming:
         return bookings.filter(is_upcoming).order_by("starts_at", "pk")
     return bookings.exclude(is_upcoming).order_by("-starts_at", "-pk")
+
+
+def bookings_on(bookings, vendor: Vendor, day: date, member_id=None):
+    """Those on `day` in the time zone of the business, without cancelled ones."""
+    start, end = day_span(day, vendor.timezone)
+    bookings = bookings.filter(starts_at__lt=end, ends_at__gt=start).exclude(status=Status.CANCELLED)
+    if member_id:
+        bookings = bookings.filter(
+            provider__in=VendorMember.objects.filter(pk=member_id, vendor=vendor).values("user"))
+    return bookings.select_related("vendor", "customer", "provider").order_by("starts_at", "pk")
 
 
 def mark_conflicts(vendor: Vendor, bookings: list[Booking]) -> None:

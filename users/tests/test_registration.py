@@ -46,6 +46,19 @@ class RegistrationFlowTests(APITestCase):
         sms.outbox.clear()
         cache.clear()  # throttling
 
+    def test_link_leads_back_to_the_business(self):
+        business = "0b0e7a52-7d5c-4f0e-9a55-6d1f5ef6a001"
+        reg_id = self.register().data["registration_id"]
+        res = self.verify(reg_id, self.last_code(), business="https://evil.test")
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(self.verify(reg_id, self.last_code(), business=business).status_code, 200)
+        self.assertIn(f"&business={business}\n", mail.outbox[-1].body)
+        with override_settings(REGISTRATION={**settings.REGISTRATION, **NO_COOLDOWN}):
+            self.resend_email(reg_id, business=business)
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertIn(f"&business={business}\n", mail.outbox[-1].body)
+        self.assertEqual(self.confirm(self.last_token()).status_code, 200)
+
     # -- helpers ------------------------------------------------------------ #
     def register(self, **overrides):
         return self.client.post(reverse("users:register"), {**PAYLOAD, **overrides}, format="json")
@@ -62,17 +75,17 @@ class RegistrationFlowTests(APITestCase):
             reverse("users:register-confirm-email"), {"token": token, "password": password}, format="json"
         )
 
-    def verify(self, reg_id, code):
+    def verify(self, reg_id, code, **data):
         with self.captureOnCommitCallbacks(execute=True):  # sends the email
             return self.client.post(
                 reverse("users:register-verify-phone"),
-                {"registration_id": reg_id, "code": code}, format="json",
+                {"registration_id": reg_id, "code": code, **data}, format="json",
             )
 
-    def resend_email(self, reg_id):
+    def resend_email(self, reg_id, **data):
         with self.captureOnCommitCallbacks(execute=True):
             return self.client.post(
-                reverse("users:register-resend-email"), {"registration_id": reg_id}, format="json")
+                reverse("users:register-resend-email"), {"registration_id": reg_id, **data}, format="json")
 
     def run_until_email(self):
         reg_id = self.register().data["registration_id"]

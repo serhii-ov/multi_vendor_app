@@ -1,17 +1,18 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { bookingsApi, type MyBooking } from "../bookingsApi";
+import { bookingsApi, type MyBooking, type When } from "../bookingsApi";
 import { formatPrice } from "../format";
 import { reviewsApi, type MyReview as Review } from "../reviewsApi";
 import { formatInZone } from "../time";
 import { ErrorMessage, LoadStatus, useAction, useLoad } from "../ui";
-import { BookingList, StatusBadge } from "./BookingList";
+import { BookingList, StatusBadge, ViewButtons } from "./BookingList";
 import { MoveBooking } from "./MoveBooking";
 import { MyReview } from "./MyReview";
 
 /** What the current user has booked as a customer. */
 export function MyBookingsPage() {
   const { data, error, setData, reload } = useLoad(reviewsApi.mine);
+  const [when, setWhen] = useState<When>("upcoming");
   const onReviewed = (bookingId: string, review: Review | null) => setData((all) => all && {
     ...all, reviews: [...all.reviews.filter((r) => r.booking_id !== bookingId), ...(review ? [review] : [])],
   });
@@ -19,7 +20,8 @@ export function MyBookingsPage() {
     <section className="card">
       <h1>My bookings</h1>
       {error && <LoadStatus error={error} reload={reload} />}
-      <BookingList load={bookingsApi.mine}>
+      <ViewButtons views={["upcoming", "past"]} view={when} onChange={setWhen} />
+      <BookingList key={when} when={when} load={(page) => bookingsApi.mine(when, page)}>
         {(booking, onChanged) => (
           <Item key={booking.id} booking={booking} onChanged={onChanged}>
             {data && (

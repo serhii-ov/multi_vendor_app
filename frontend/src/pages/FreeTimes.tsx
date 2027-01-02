@@ -7,6 +7,8 @@ import { formatInZone } from "../time";
 import type { PublicVendor } from "../vendorsApi";
 import { TimePicker } from "./TimePicker";
 
+const NOTICE_HOURS = 2; // as CUSTOMER_NOTICE in bookings/free_times.py
+
 /** The customer picks a free time of a service and books it. */
 export function FreeTimes({ vendor, service, providers }: {
   vendor: PublicVendor;
@@ -29,31 +31,41 @@ export function FreeTimes({ vendor, service, providers }: {
     );
   }
   return (
-    <TimePicker vendor={vendor} times={bookingsApi.times(vendor.id, service.id)} providers={providers} anyone>
-      {({ starts_at, provider_id, personName }, { pending, save }) => (
-        <>
-          <p>
-            {service.name} with {personName}, {formatInZone(starts_at, vendor.timezone)}
-            {" · "}{priceToPay(service.price, vendor.currency)}.
-          </p>
-          {user ? (
-            <>
-              <p className="muted">{vendor.name} will see your name and phone number.</p>
-              <div className="actions">
-                <button disabled={pending}
-                  onClick={() => save(async () => setBooked(await bookingsApi.create({
-                    service_id: service.id, starts_at, provider_id,
-                    price: service.price, currency: vendor.currency,
-                  })))}>
-                  {pending ? "Booking…" : "Book"}
-                </button>
-              </div>
-            </>
-          ) : (
-            <p><Link to="/login" state={{ from: location.pathname }}>Log in</Link> to book. You will come back to this page.</p>
-          )}
-        </>
-      )}
-    </TimePicker>
+    <>
+      <p className="muted">
+        You can book online until {NOTICE_HOURS} hours before.
+        {vendor.phone_number && " To come sooner, please call."}
+      </p>
+      <TimePicker vendor={vendor} times={bookingsApi.times(vendor.id, service.id)} providers={providers} anyone>
+        {({ starts_at, provider_id, personName }, { pending, save }) => (
+          <>
+            <p>
+              {service.name} with {personName}, {formatInZone(starts_at, vendor.timezone)}
+              {" · "}{priceToPay(service.price, vendor.currency)}.
+            </p>
+            {user ? (
+              <>
+                <p className="muted">{vendor.name} will see your name and phone number.</p>
+                <div className="actions">
+                  <button disabled={pending}
+                    onClick={() => save(async () => setBooked(await bookingsApi.create({
+                      service_id: service.id, starts_at, provider_id,
+                      price: service.price, currency: vendor.currency,
+                    })))}>
+                    {pending ? "Booking…" : "Book"}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p>
+                <Link to="/login" state={{ from: location.pathname }}>Log in</Link> or{" "}
+                <Link to="/register" state={{ from: location.pathname }}>sign up</Link> to book. You will come back to
+                this page.
+              </p>
+            )}
+          </>
+        )}
+      </TimePicker>
+    </>
   );
 }

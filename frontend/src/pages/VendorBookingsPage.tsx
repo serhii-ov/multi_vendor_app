@@ -1,15 +1,19 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { bookingsApi, type VendorBooking } from "../bookingsApi";
 import { formatPrice } from "../format";
-import { formatInZone, formatTimeInZone } from "../time";
+import { dayInZone, formatInZone, formatTimeInZone, todayInZone } from "../time";
 import { ErrorMessage, LoadStatus, useAction, useLoad } from "../ui";
 import { vendorsApi, type Membership } from "../vendorsApi";
-import { BookingList, StatusBadge } from "./BookingList";
+import { BookingList, StatusBadge, ViewButtons } from "./BookingList";
+import { DayView } from "./DayView";
 import { EnterBooking } from "./EnterBooking";
 import { MoveBooking } from "./MoveBooking";
 
-/** Bookings of a business. Staff see only those with them. */
+/**
+ * Bookings of a business: a day, today at first, or a list. Staff see only those with them.
+ * Emails link to a day with ?date= and to a list with ?view=.
+ */
 export function VendorBookingsPage() {
   const { vendorId = "" } = useParams();
   return <VendorBookings key={vendorId} vendorId={vendorId} />;
@@ -19,7 +23,13 @@ function VendorBookings({ vendorId }: { vendorId: string }) {
   const { data: me, error, reload } = useLoad(() => vendorsApi.detail(vendorId));
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState<VendorBooking | null>(null);
+  const [params, setParams] = useSearchParams();
   if (!me) return <section className="card"><LoadStatus error={error} reload={reload} /></section>;
+  const asked = params.get("view");
+  const view = asked === "upcoming" || asked === "past" ? asked : "day";
+  const date = params.get("date") ?? todayInZone(me.vendor.timezone);
+  const showDay = (day: string, person: string) =>
+    setParams({ date: day, ...(person && { person }) }, { replace: true });
   return (
     <>
       <p><Link to={`/businesses/${vendorId}`}>← {me.vendor.name}</Link></p>
@@ -31,6 +41,7 @@ function VendorBookings({ vendorId }: { vendorId: string }) {
             onEntered={(booking) => {
               setAdded(booking);
               setAdding(false);
+              showDay(dayInZone(booking.starts_at, me.vendor.timezone), "");
             }} />
         ) : (
           <div className="actions">
@@ -42,16 +53,25 @@ function VendorBookings({ vendorId }: { vendorId: string }) {
             Added: {added.customer_name}, {formatInZone(added.starts_at, me.vendor.timezone)} with {added.provider_name}.
           </p>
         )}
-        <BookingList key={added?.id} load={(when, page) => bookingsApi.ofVendor(vendorId, when, page)}>
-          {(booking, onChanged) => <Item key={booking.id} me={me} booking={booking} onChanged={onChanged} />}
-        </BookingList>
+        <ViewButtons views={["day", "upcoming", "past"]} view={view}
+          onChange={(next) => setParams(next === "day" ? {} : { view: next }, { replace: true })} />
+        {view === "day" ? (
+          <DayView key={added?.id} me={me} date={date} personId={params.get("person") ?? ""} onChange={showDay}>
+            {(booking, onChanged) => <Item key={booking.id} me={me} day={date} booking={booking} onChanged={onChanged} />}
+          </DayView>
+        ) : (
+          <BookingList key={`${view} ${added?.id}`} when={view} load={(page) => bookingsApi.ofVendor(vendorId, view, page)}>
+            {(booking, onChanged) => <Item key={booking.id} me={me} booking={booking} onChanged={onChanged} />}
+          </BookingList>
+        )}
       </section>
     </>
   );
 }
 
-function Item({ me, booking, onChanged }: {
+function Item({ me, day, booking, onChanged }: {
   me: Membership;
+  day?: string; // the one that is shown: no need to repeat it
   booking: VendorBooking;
   onChanged: (booking: VendorBooking) => void;
 }) {
@@ -70,7 +90,7 @@ function Item({ me, booking, onChanged }: {
     <li>
       <div className="item">
         <div className="grow">
-          <strong>{when}–{formatTimeInZone(booking.ends_at, timezone)}</strong>
+          <strong>{dayInZone(booking.starts_at, timezone) === day ? formatTimeInZone(booking.starts_at, timezone) : when}–{formatTimeInZone(booking.ends_at, timezone)}</strong>
           <p>{booking.service_name} with {booking.provider_name} · {formatPrice(booking.price, booking.currency)}</p>
           <p>
             {booking.customer_name}

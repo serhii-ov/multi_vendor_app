@@ -1,0 +1,12 @@
+[Unit]
+Description=Booking Marketplace: backup
+After=postgresql.service network-online.target
+OnFailure=booking-alert@%n.service
+
+[Service]
+Type=oneshot
+User=booking
+WorkingDirectory=/srv/booking
+# Where else to copy the backups, see README.md. The file may be missing.
+EnvironmentFile=-/etc/booking-backup.env
+ExecStart=/srv/booking/deploy/backup.sh

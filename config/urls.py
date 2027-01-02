@@ -8,11 +8,13 @@ from drf_spectacular.views import (
 
 from bookings import views as bookings
 from complaints.views import ComplaintView
+from outbox.views import HealthView
 from reviews import views as reviews
 from services.public import PublicVendorView
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("api/health/", HealthView.as_view(), name="health"),
     
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
     # Optional UI:
@@ -56,6 +58,18 @@ urlpatterns = [
     path(
         "api/v1/vendors/<uuid:vendor_id>/bookings/",
         bookings.VendorBookingListView.as_view(), name="vendor-bookings",
+    ),
+    path(
+        "api/v1/vendors/<uuid:vendor_id>/bookings/day/",
+        bookings.VendorDayView.as_view(), name="vendor-day",
+    ),
+    path(
+        "api/v1/vendors/<uuid:vendor_id>/services/<uuid:service_id>/free-times/",
+        bookings.VendorFreeTimesView.as_view(), name="vendor-free-times",
+    ),
+    path(
+        "api/v1/vendors/<uuid:vendor_id>/services/<uuid:service_id>/next-free-day/",
+        bookings.VendorNextFreeDayView.as_view(), name="vendor-next-free-day",
     ),
     path(
         "api/v1/vendors/<uuid:vendor_id>/bookings/<uuid:booking_id>/status/",

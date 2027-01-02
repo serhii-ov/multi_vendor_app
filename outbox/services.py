@@ -66,6 +66,14 @@ def send_queued_emails() -> int:
     return sent
 
 
+def is_stuck(too_long: timedelta) -> bool:
+    """
+    Whether an email waits that nobody has even tried to send: send_emails does not run, or the
+    mail server cannot be used.
+    """
+    return _due().filter(attempts=0, created_at__lt=timezone.now() - too_long).exists()
+
+
 def _due():
     """
     Urgent ones first. Of each kind only the oldest for each address, so that "cancelled" never
