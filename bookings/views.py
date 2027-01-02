@@ -116,7 +116,7 @@ class MyBookingListView(VendorAPIView):
             Service, pk=data["service_id"], is_hidden=False, vendor__is_active=True
         )
         booking = services.create_booking(
-            request.user, service, data["starts_at"], data.get("provider_id"), data.get("price")
+            request.user, service, data["starts_at"], data.get("provider_id"), data["seen_price"]
         )
         return Response(MyBookingSerializer(booking).data, status=status.HTTP_201_CREATED)
 
@@ -202,6 +202,7 @@ class VendorBookingListView(VendorBookingsAPIView):
             get_public_service(vendor_id, data["service_id"]), data["starts_at"],
             data["customer_name"], data.get("customer_phone", ""),
             self.allowed_provider(data.get("provider_id")), actor=request.user,
+            seen_price=data["seen_price"],
         )
         return Response(self.data([booking])[0], status=status.HTTP_201_CREATED)
 

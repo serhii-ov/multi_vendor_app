@@ -12,6 +12,7 @@ from django.utils.formats import date_format
 from django.utils.translation import gettext as _
 
 from common.links import page_link
+from common.money import format_price
 from outbox.services import queue_email
 
 from .calendar_file import calendar_file
@@ -72,6 +73,7 @@ def _send(user, subject: str, template: str, booking: Booking, context=None, sta
         "first_name": user.first_name,
         "customer": booking.customer_name,
         "provider": booking.provider.get_full_name(),
+        "price": format_price(booking.price, booking.currency),
         "when": f"{date_format(local, 'l')}, {when}",
         "my_bookings_url": page_link("bookings"),
         "vendor_bookings_url": page_link(f"businesses/{booking.vendor_id}/bookings"),

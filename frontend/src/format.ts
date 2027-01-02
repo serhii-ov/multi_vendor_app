@@ -1,7 +1,17 @@
 /** Prices and durations of services, as people read them. */
+import { WITHOUT_CENTS } from "./options";
 
-export const formatPrice = (price: string, currency: string) =>
-  new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(Number(price));
+/** "UAH 12,500.00", as in our emails. Browsers disagree on which currencies have cents. */
+export function formatPrice(price: string, currency: string): string {
+  if (Number(price) === 0) return "Free";
+  const digits = WITHOUT_CENTS.includes(currency) ? 0 : 2;
+  return `${currency} ${Number(price).toLocaleString("en-GB", {
+    minimumFractionDigits: digits, maximumFractionDigits: digits,
+  })}`;
+}
+
+export const priceToPay = (price: string, currency: string) =>
+  formatPrice(price, currency) + (Number(price) === 0 ? "" : ", paid at the business");
 
 export function formatDuration(minutes: number): string {
   const hours = Math.floor(minutes / 60);

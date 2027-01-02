@@ -6,6 +6,7 @@ from django.utils.translation import gettext as _
 from rest_framework import status
 
 from audit.services import Action, record
+from common.money import fits_currency
 from vendors.models import Vendor, VendorMember, WorkingHours
 from vendors.services import VendorError
 
@@ -73,6 +74,17 @@ def update_service(service: Service, data: dict, actor=None) -> Service:
         if service.is_hidden != was_hidden:
             record(Action.SERVICE_HIDDEN if service.is_hidden else Action.SERVICE_SHOWN, **event)
     return service
+
+
+def refuse_currency_without_cents(vendor: Vendor) -> None:
+    """Prices are not converted, so some may not exist in the new currency."""
+    names = [s.name for s in vendor.services.all() if not fits_currency(s.price, vendor.currency)]
+    if names:
+        raise VendorError(
+            _("%(currency)s has no cents, but these services have prices with cents: %(names)s. "
+              "Change the prices first.") % {"currency": vendor.currency, "names": ", ".join(names)},
+            "prices_with_cents", status.HTTP_409_CONFLICT,
+        )
 
 
 def _lock_team_members(vendor: Vendor, member_ids) -> list[VendorMember]:

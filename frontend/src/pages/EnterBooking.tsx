@@ -1,5 +1,6 @@
 import { useState, type SubmitEvent } from "react";
 import { bookingsApi, type VendorBooking } from "../bookingsApi";
+import { priceToPay } from "../format";
 import { formatInZone } from "../time";
 import { Field, LoadStatus, SelectField, text, useLoad } from "../ui";
 import { vendorsApi, type Membership } from "../vendorsApi";
@@ -45,19 +46,23 @@ export function EnterBooking({ me, onEntered, onCancel }: {
             const form = new FormData(event.currentTarget);
             save(async () => onEntered(await bookingsApi.enter(me.vendor.id, {
               service_id: service!.id, starts_at, provider_id,
+              price: service!.price, currency: vendor!.currency,
               customer_name: text(form, "customer_name"), customer_phone: text(form, "customer_phone"),
             })));
           }
           return (
             <form onSubmit={submit}>
-              <p>{service.name} with {personName}, {formatInZone(starts_at, vendor.timezone)}</p>
+              <p>
+                {service.name} with {personName}, {formatInZone(starts_at, vendor.timezone)}
+                {" · "}{priceToPay(service.price, vendor.currency)}
+              </p>
               <div className="row">
                 <Field label="Name of the customer" name="customer_name" maxLength={150} autoComplete="off"
                   error={errors.customer_name} />
                 <Field label="Phone (optional)" name="customer_phone" type="tel" maxLength={32} required={false}
                   autoComplete="off" hint="With the country code, e.g. +380501234567" error={errors.customer_phone} />
               </div>
-              <p className="muted">They get no emails and cannot move or cancel it online, so please tell them the time.</p>
+              <p className="muted">They get no emails and cannot move or cancel it online, so please tell them the time and the price.</p>
               <div className="actions">
                 <button disabled={pending}>{pending ? "Saving…" : "Add booking"}</button>
               </div>

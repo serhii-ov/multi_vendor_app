@@ -62,7 +62,7 @@ class BookingTestCase(FreeTimesTestCase):
 
 class CreateTests(BookingTestCase):
     def test_book(self):
-        res = self.book(provider_id=self.staff_member.pk, price="1.00")
+        res = self.book(provider_id=self.staff_member.pk, price="1.00", currency="UAH")
         self.assertEqual(res.status_code, 201, res.data)
         self.assertEqual(
             (res.data["status"], res.data["provider_name"], res.data["vendor"]["name"], res.data["starts_at"],
@@ -123,7 +123,17 @@ class CreateTests(BookingTestCase):
         self.assertEqual(self.book("09:00").status_code, 404)  # hidden
 
     def test_changed_price(self):
-        self.assertRefused(self.book(price="0.50"), "price_changed")
+        self.assertRefused(self.book(price="0.50", currency="UAH"), "price_changed")
+
+    def test_changed_currency(self):
+        """The same number is not the same price."""
+        Vendor.objects.filter(pk=self.vendor.pk).update(currency="EUR")
+        self.assertRefused(self.book(price="1.00", currency="UAH"), "price_changed")
+        self.assertEqual(self.book(price="1.00").status_code, 400)
+        self.assertEqual(self.book(currency="EUR").status_code, 400)
+        self.assertFalse(Booking.objects.exists())
+        booking = self.booked(price="1.00", currency="EUR")
+        self.assertEqual((booking.price, booking.currency), (1, "EUR"))
 
     def test_access_and_input(self):
         self.client.force_authenticate(None)
@@ -468,6 +478,10 @@ class EnteredBookingTests(BookingTestCase):
         self.assertRefused(self.enter(clock="08:00"), "not_free")
         self.assertEqual(self.entered(clock="11:00", customer_phone="").customer_phone, "")
         self.assertEqual(len(self.listed(self.staff).data["results"]), 2)
+
+    def test_price_told_on_the_phone(self):
+        self.assertRefused(self.enter(price="1.00", currency="EUR"), "price_changed")
+        self.entered(price="1.00", currency="UAH")
 
     def test_who_can_enter(self):
         self.service.providers.add(self.owner_member)

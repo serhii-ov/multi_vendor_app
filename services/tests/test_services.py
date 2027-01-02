@@ -203,3 +203,33 @@ class RecordTests(ServiceTestCase):
         apply_retention_rules()
         self.assertFalse(Service.objects.exists())
         self.assertTrue(AuditEvent.objects.filter(action="service.created").exists())
+
+
+class CurrencyTests(ServiceTestCase):
+    def change(self, currency, **data):
+        return self.call(self.owner, "patch", "detail", self.vendor.pk, data={"currency": currency, **data})
+
+    def test_currency_without_cents(self):
+        Vendor.objects.filter(pk=self.vendor.pk).update(currency="JPY")
+        res = self.create(price="1500.50")
+        self.assertEqual((res.status_code, list(res.data)), (400, ["price"]))
+        res = self.create(price="1500.00")
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(self.edit(res.data["id"], price="0.01").status_code, 400)
+
+    def test_change_to_a_currency_without_cents(self):
+        pk = self.create(name="Trim", price="9.50", is_hidden=True).data["id"]
+        res = self.change("JPY", name="New")
+        self.assertEqual((res.status_code, res.data["code"]), (409, "prices_with_cents"))
+        self.assertIn("Trim", res.data["detail"])
+        self.vendor.refresh_from_db()
+        self.assertEqual((self.vendor.currency, self.vendor.name), ("UAH", "Salon"))
+        self.assertEqual(self.change("EUR").status_code, 200)
+        self.edit(pk, price="9")
+        self.assertEqual(self.change("JPY").status_code, 200)
+
+    def test_only_real_currencies(self):
+        for code in ("ABC", "XXX", "XAU", "DEM"):
+            self.assertEqual(list(self.change(code).data), ["currency"], code)
+        Vendor.objects.filter(pk=self.vendor.pk).update(currency="BGN")  # gone out of use since
+        self.assertEqual(self.change("BGN", name="New").status_code, 200)

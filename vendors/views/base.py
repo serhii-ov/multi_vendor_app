@@ -24,7 +24,7 @@ class VendorAPIView(APIView):
             instance, 
             data=self.request.data, 
             partial=partial, 
-            context={"request": self.request},
+            context={"request": self.request, "view": self},
         )
         serializer.is_valid(raise_exception=True)
         return serializer

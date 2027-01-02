@@ -28,26 +28,27 @@ REMIND_BEFORE = timedelta(days=1)
 REMINDER_GAP = timedelta(hours=2)
 
 
-def create_booking(customer, service: Service, starts_at: datetime, member_id=None, price=None) -> Booking:
+def create_booking(customer, service: Service, starts_at: datetime, member_id=None, seen_price=None) -> Booking:
     """
-    Book `service`, with any free person if `member_id` is None. `price` is the one the
-    customer saw: if it has changed since, nothing is booked.
+    Book `service`, with any free person if `member_id` is None. `seen_price` is the (price,
+    currency) the customer saw: if it has changed since, nothing is booked.
     """
-    return _create(service, starts_at, member_id, price=price, customer=customer)
+    return _create(service, starts_at, member_id, seen_price, customer=customer)
 
 
 def enter_booking(
     service: Service, starts_at: datetime, name: str, phone: str = "", member_id=None, actor=None,
+    seen_price=None,
 ) -> Booking:
     """The business books a free time for someone without an account, who called or came by."""
-    return _create(service, starts_at, member_id, actor=actor, guest_name=name, guest_phone=phone)
+    return _create(service, starts_at, member_id, seen_price, actor=actor, guest_name=name, guest_phone=phone)
 
 
-def _create(service, starts_at, member_id, price=None, actor=None, **customer) -> Booking:
+def _create(service, starts_at, member_id, seen_price, actor=None, **customer) -> Booking:
     """`customer` are the fields that say who comes: `customer`, or `guest_name` and `guest_phone`."""
     with _saving():
         service = _lock_calendar(customer.get("customer"), service)
-        if price is not None and price != service.price:
+        if seen_price and seen_price != (service.price, service.vendor.currency):
             raise VendorError(
                 _("The price has changed. Reload the page to see the new one."),
                 "price_changed", status.HTTP_409_CONFLICT,

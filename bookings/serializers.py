@@ -1,4 +1,5 @@
 from django.utils import timezone
+from django.utils.translation import gettext as _
 from rest_framework import serializers
 
 from common.validators import no_links_validator, normalize_phone, phone_validator
@@ -11,15 +12,26 @@ COMMON = [
 ]
 
 
-class CreateBookingSerializer(serializers.Serializer):
+class SeenPriceSerializer(serializers.Serializer):
+    price = serializers.DecimalField(
+        max_digits=10, decimal_places=2, required=False,
+        help_text="The price the customer saw or heard. If it has changed since, nothing is booked.",
+    )
+    currency = serializers.CharField(max_length=3, required=False, help_text="Of that price.")
+
+    def validate(self, data):
+        """Adds `seen_price`. 500 UAH and 500 EUR are not the same price."""
+        if ("price" in data) != ("currency" in data):
+            raise serializers.ValidationError(_("Send the price and its currency together."))
+        data["seen_price"] = (data["price"], data["currency"]) if "price" in data else None
+        return data
+
+
+class CreateBookingSerializer(SeenPriceSerializer):
     service_id = serializers.UUIDField()
     starts_at = serializers.DateTimeField()
     provider_id = serializers.UUIDField(
         required=False, allow_null=True, help_text="As in the public page. Empty: anyone who is free.",
-    )
-    price = serializers.DecimalField(
-        max_digits=10, decimal_places=2, required=False,
-        help_text="The price the customer saw. If it has changed since, nothing is booked.",
     )
 
 
@@ -31,20 +43,17 @@ class MoveSerializer(serializers.Serializer):
     )
 
 
-class EnterBookingSerializer(serializers.ModelSerializer):
+class EnterBookingSerializer(SeenPriceSerializer):
     """A booking the business enters for a customer without an account."""
 
     service_id = serializers.UUIDField()
+    starts_at = serializers.DateTimeField()
     provider_id = serializers.UUIDField(
         required=False, allow_null=True,
         help_text="Id of a member. Empty: anyone who is free. Staff can only book themselves.",
     )
     customer_name = serializers.CharField(max_length=150, validators=[no_links_validator])
     customer_phone = serializers.CharField(max_length=32, required=False, allow_blank=True)
-
-    class Meta:
-        model = Booking
-        fields = ["service_id", "starts_at", "provider_id", "customer_name", "customer_phone"]
 
     def validate_customer_name(self, value):
         return " ".join(value.split())

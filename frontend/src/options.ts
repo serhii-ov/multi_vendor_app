@@ -50,8 +50,23 @@ export function browserLanguage(): string {
 
 const currencyNames = new Intl.DisplayNames("en", { type: "currency" });
 
+// ISO 4217. These two must match common/money.py (a backend test checks it).
+const CURRENCY_CODES = (
+  "AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BHD BIF BMD BND BOB BRL BSD BTN BWP BYN " +
+  "BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP " +
+  "GEL GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS " +
+  "KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR " +
+  "MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD " +
+  "RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP " +
+  "TRY TTD TWD TZS UAH UGX USD UYU UZS VED VES VND VUV WST XAF XCD XCG XOF XPF YER ZAR ZMW " +
+  "ZWG"
+).split(" ");
+export const WITHOUT_CENTS = (
+  "BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX VND VUV XAF XOF XPF"
+).split(" ");
+
 export const CURRENCIES: [code: string, name: string][] =
-  Intl.supportedValuesOf("currency").map((code) => [code, `${code} – ${currencyNames.of(code)}`]);
+  CURRENCY_CODES.map((code) => [code, `${code} – ${currencyNames.of(code)}`]);
 
 /** Adds the current value if the browser does not know it, so saving a form never changes it. */
 export const withCurrent = (options: [string, string][], current: string): [string, string][] =>

@@ -1,6 +1,7 @@
 import { useState, type SubmitEvent } from "react";
 import { Link } from "react-router";
 import { formatDuration, formatPrice } from "../format";
+import { WITHOUT_CENTS } from "../options";
 import { ErrorMessage, Field, LoadStatus, text, TextAreaField, useAction, useLoad } from "../ui";
 import { vendorsApi, type Member, type Membership, type Service, type ServiceInput } from "../vendorsApi";
 
@@ -130,6 +131,7 @@ function ServiceForm({ service, currency, members, onSave, onCancel }: {
 }) {
   const { pending, error, run } = useAction();
   const errors = error?.fields ?? {};
+  const withoutCents = WITHOUT_CENTS.includes(currency);
   // Someone who works alone provides everything.
   const chosen = service?.provider_ids ?? (members.length === 1 ? members.map(({ id }) => id) : []);
 
@@ -158,8 +160,9 @@ function ServiceForm({ service, currency, members, onSave, onCancel }: {
         <Field label="Break after it, in minutes (optional)" name="break_minutes" type="number" min={0} max={240}
           required={false} hint="For example for cleaning. Customers do not see it."
           defaultValue={service?.break_minutes || ""} error={errors.break_minutes} />
-        <Field label={`Price (${currency})`} name="price" type="number" min={0} max={99999999.99} step={0.01}
-          defaultValue={service?.price} error={errors.price} />
+        <Field label={`Price (${currency})`} name="price" type="number" min={0} max={99999999.99}
+          step={withoutCents ? 1 : 0.01} defaultValue={service && (withoutCents ? Number(service.price) : service.price)}
+          error={errors.price} />
       </div>
       <fieldset className="day">
         <legend>Who provides it</legend>

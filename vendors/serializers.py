@@ -3,6 +3,7 @@ import re
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
+from common.money import CURRENCIES
 from common.validators import country_validator, normalize_phone, phone_validator
 from users.serializers import PasswordRequiredSerializer
 
@@ -35,6 +36,13 @@ class VendorSerializer(serializers.ModelSerializer):
 
     def validate_address(self, value):
         return " ".join(value.split())
+
+    def validate_currency(self, value):
+        # A business may keep one that has gone out of use, such as BGN.
+        is_kept = self.instance is not None and value == self.instance.currency
+        if value not in CURRENCIES and not is_kept:
+            raise serializers.ValidationError(_("This currency does not exist. Use a code such as USD."))
+        return value
 
     def validate_phone_number(self, value):
         value = normalize_phone(value)

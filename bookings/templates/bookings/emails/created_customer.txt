@@ -3,7 +3,7 @@
 {% blocktranslate with name=vendor.name %}Your booking at {{ name }} is confirmed.{% endblocktranslate %}
 
 {% include "bookings/emails/_details.txt" %}{% blocktranslate %}With: {{ provider }}{% endblocktranslate %}
-{% blocktranslate with price=booking.price currency=booking.currency %}Price: {{ price }} {{ currency }}, paid at the business{% endblocktranslate %}
+{% blocktranslate %}Price: {{ price }}{% endblocktranslate %}{% if booking.price %}{% translate ", paid at the business" %}{% endif %}
 {% if vendor.address %}{% blocktranslate with address=vendor.address %}Address: {{ address }}{% endblocktranslate %}
 {% endif %}{% if vendor.phone_number %}{% blocktranslate with phone=vendor.phone_number %}Phone: {{ phone }}{% endblocktranslate %}
 {% endif %}{% if vendor.email %}{% blocktranslate with email=vendor.email %}Email: {{ email }}{% endblocktranslate %}

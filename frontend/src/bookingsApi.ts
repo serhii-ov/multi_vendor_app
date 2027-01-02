@@ -40,11 +40,12 @@ export interface BookingInput {
   service_id: string;
   starts_at: string;
   provider_id: string | null; // null: anyone who is free
-  price: string; // what the customer sees: refused if it has changed
+  price: string; // these two: what the customer sees. Refused if it has changed
+  currency: string;
 }
 
 /** A booking the business enters for a customer who called. */
-export interface EnteredBookingInput extends Omit<BookingInput, "price"> {
+export interface EnteredBookingInput extends BookingInput {
   customer_name: string;
   customer_phone: string;
 }

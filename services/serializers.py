@@ -1,5 +1,8 @@
+from django.utils.translation import gettext as _
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
+
+from common.money import fits_currency
 
 from .models import Service
 from .services import providers_without_hours
@@ -27,6 +30,13 @@ class ServiceSerializer(serializers.ModelSerializer):
     @extend_schema_field(serializers.ListField(child=serializers.UUIDField()))
     def get_providers_without_hours(self, service):
         return providers_without_hours(service, self.context["me"])
+
+    def validate_price(self, value):
+        currency = self.context["view"].vendor.currency
+        if not fits_currency(value, currency):
+            raise serializers.ValidationError(
+                _("Enter a whole number: %(currency)s has no smaller unit.") % {"currency": currency})
+        return value
 
     def validate_name(self, value):
         return " ".join(value.split())  # one line, as the name of a business

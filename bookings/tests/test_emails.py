@@ -5,6 +5,7 @@ from bookings.models import Booking
 from bookings.services import queue_reminders
 from outbox.models import QueuedEmail
 from outbox.services import send_queued_emails
+from services.models import Service
 from users.services import delete_account
 from vendors.models import Vendor
 from vendors.services import close_vendor
@@ -43,7 +44,7 @@ class EmailTests(EmailTestCase):
         mine = emails[self.customer.email]
         self.assertEqual(mine.subject, "Booking confirmed: Cut, 4 January 2027, 10:00")
         for text in ("Hi Stranger,", "Salon", "Monday, 4 January 2027, 10:00 (time zone: Europe/Kyiv)",
-                     "With: Staff Doe", "Price: 1.00 UAH", "Address: Khreshchatyk 1", "+380441112233", "hi@salon.test", '"My bookings"'):
+                     "With: Staff Doe", "Price: UAH 1.00, paid at the business", "Address: Khreshchatyk 1", "+380441112233", "hi@salon.test", '"My bookings"'):
             self.assertIn(text, mine.body)
         self.assertNotIn(self.staff.email, mine.body)
         staffs = emails[self.staff.email]
@@ -162,6 +163,12 @@ class EmailTests(EmailTestCase):
             self.assertIn(f"\nhttps://site.test/b/{self.vendor.pk}\n", emails[self.customer.email].body)
         with self.settings(FRONTEND_URL=""):
             self.assertNotIn("http", self.sent(self.book)[self.customer.email].body)
+
+    def test_free_service(self):
+        Service.objects.filter(pk=self.service.pk).update(price=0)
+        body = self.sent(self.book)[self.customer.email].body
+        self.assertIn("\nPrice: Free\n", body)
+        self.assertNotIn("paid", body)
 
     def test_only_the_person_changes(self):
         self.service.providers.add(self.owner_member)

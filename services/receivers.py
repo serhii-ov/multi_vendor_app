@@ -1,9 +1,14 @@
 from django.dispatch import receiver
 
 from users.signals import account_exporting
-from vendors.signals import vendor_erasing, vendor_exporting
+from vendors.signals import currency_changing, vendor_erasing, vendor_exporting
 
-from .services import export_services, export_user_services
+from .services import export_services, export_user_services, refuse_currency_without_cents
+
+
+@receiver(currency_changing)
+def on_currency_changing(sender, vendor, **kwargs):
+    refuse_currency_without_cents(vendor)
 
 
 @receiver(account_exporting)

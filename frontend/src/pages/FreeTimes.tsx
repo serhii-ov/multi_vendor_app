@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useLocation } from "react-router";
 import { useAuth } from "../auth";
 import { bookingsApi, type MyBooking } from "../bookingsApi";
-import { formatPrice } from "../format";
+import { priceToPay } from "../format";
 import { formatInZone } from "../time";
 import type { PublicVendor } from "../vendorsApi";
 import { TimePicker } from "./TimePicker";
@@ -34,7 +34,7 @@ export function FreeTimes({ vendor, service, providers }: {
         <>
           <p>
             {service.name} with {personName}, {formatInZone(starts_at, vendor.timezone)}
-            {" · "}{formatPrice(service.price, vendor.currency)}, paid at the business.
+            {" · "}{priceToPay(service.price, vendor.currency)}.
           </p>
           {user ? (
             <>
@@ -42,7 +42,8 @@ export function FreeTimes({ vendor, service, providers }: {
               <div className="actions">
                 <button disabled={pending}
                   onClick={() => save(async () => setBooked(await bookingsApi.create({
-                    service_id: service.id, starts_at, provider_id, price: service.price,
+                    service_id: service.id, starts_at, provider_id,
+                    price: service.price, currency: vendor.currency,
                   })))}>
                   {pending ? "Booking…" : "Book"}
                 </button>

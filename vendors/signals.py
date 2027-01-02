@@ -19,3 +19,7 @@ vendor_closing = Signal()
 # Sent by apply_retention_rules(), in its transaction. Receivers delete what their app no
 # longer needs and return {what: number of rows}.
 retention_applying = Signal()
+
+# Sent when the team changes the currency of its business, in the same transaction. A
+# receiver can refuse by raising VendorError. Argument: vendor, with the new currency.
+currency_changing = Signal()
