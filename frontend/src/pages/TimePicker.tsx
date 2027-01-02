@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { ApiError } from "../api";
-import { bookingsApi } from "../bookingsApi";
+import type { TimeSource } from "../bookingsApi";
 import { addDays, formatTimeInZone, todayInZone } from "../time";
 import { ErrorMessage, Field, LoadStatus, SelectField, useAction, useLoad } from "../ui";
 import type { PublicVendor } from "../vendorsApi";
@@ -22,21 +22,23 @@ interface Saving {
 
 interface Props {
   vendor: PublicVendor;
-  service: PublicVendor["services"][number];
+  times: TimeSource;
   /** Whom to choose from. */
   providers: PublicVendor["staff"];
   /** Offer "Anyone" too. */
   anyone: boolean;
+  /** What to show first. Otherwise today, and anyone or the first person. */
+  initial?: { personId: string; date: string };
   /** The last step, shown once a time is chosen. */
   children: (choice: Choice, saving: Saving) => ReactNode;
 }
 
-/** Choosing a person, a day and one of the free times of a service. */
-export function TimePicker({ vendor, service, providers, anyone, children }: Props) {
+/** Choosing a person, a day and one of the free times. */
+export function TimePicker({ vendor, times, providers, anyone, initial, children }: Props) {
   const today = todayInZone(vendor.timezone);
   const lastDay = addDays(today, MAX_DAYS_AHEAD);
-  const [personId, setPersonId] = useState(anyone ? "" : providers[0]?.id ?? ""); // "": anyone
-  const [date, setDate] = useState(today);
+  const [personId, setPersonId] = useState(initial?.personId ?? (anyone ? "" : providers[0]?.id ?? "")); // "": anyone
+  const [date, setDate] = useState(initial?.date ?? today);
   const inRange = date >= today && date <= lastDay; // also false for "", a date not fully typed
   const people = providers.map((p): [string, string] => [p.id, p.full_name]);
 
@@ -50,7 +52,7 @@ export function TimePicker({ vendor, service, providers, anyone, children }: Pro
           error={date && !inRange ? `Choose a day within the next ${MAX_DAYS_AHEAD} days.` : undefined} />
       </div>
       {inRange && (
-        <Times key={`${date} ${personId}`} vendor={vendor} service={service} providers={providers}
+        <Times key={`${date} ${personId}`} vendor={vendor} times={times} providers={providers}
           date={date} personId={personId} onDate={setDate}>
           {children}
         </Times>
@@ -60,12 +62,12 @@ export function TimePicker({ vendor, service, providers, anyone, children }: Pro
   );
 }
 
-function Times({ vendor, service, providers, date, personId, onDate, children }: Omit<Props, "anyone"> & {
+function Times({ vendor, times: source, providers, date, personId, onDate, children }: Omit<Props, "anyone" | "initial"> & {
   date: string;
   personId: string;
   onDate: (date: string) => void;
 }) {
-  const { data, error: loadError, reload } = useLoad(() => bookingsApi.freeTimes(vendor.id, service.id, date));
+  const { data, error: loadError, reload } = useLoad(() => source.freeTimes(date));
   const [chosen, setChosen] = useState("");
   const [isLast, setIsLast] = useState(false); // no later day has a free time
   const { pending, error, run, clearError } = useAction();
@@ -78,7 +80,7 @@ function Times({ vendor, service, providers, date, personId, onDate, children }:
   }
 
   const findNextDay = () => void run(async () => {
-    const next = await bookingsApi.nextFreeDay(vendor.id, service.id, date, personId);
+    const next = await source.nextFreeDay(date, personId);
     if (next.date) onDate(next.date);
     else setIsLast(true);
   });

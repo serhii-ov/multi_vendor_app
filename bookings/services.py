@@ -1,5 +1,6 @@
-"""Making, cancelling and finishing bookings. Access is checked in the views."""
+"""Making, moving, cancelling and finishing bookings. Access is checked in the views."""
 
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -16,8 +17,8 @@ from services.public import bookable_members
 from vendors.models import Vendor, VendorMember
 from vendors.services import VendorError
 
-from .emails import send_cancelled, send_created
-from .free_times import MAX_DAYS_AHEAD, free_times, works_at
+from .emails import send_cancelled, send_created, send_moved
+from .free_times import MAX_DAYS_AHEAD, as_booked, free_times, works_at
 from .models import Booking
 
 Status = Booking.Status
@@ -41,25 +42,66 @@ def enter_booking(
 
 def _create(service, starts_at, member_id, price=None, actor=None, **customer) -> Booking:
     """`customer` are the fields that say who comes: `customer`, or `guest_name` and `guest_phone`."""
+    with _saving():
+        service = _lock_calendar(customer.get("customer"), service)
+        if price is not None and price != service.price:
+            raise VendorError(
+                _("The price has changed. Reload the page to see the new one."),
+                "price_changed", status.HTTP_409_CONFLICT,
+            )
+        provider = _choose_provider(service, starts_at, member_id)
+        ends_at = starts_at + timedelta(minutes=service.duration_minutes)
+        booking = Booking.objects.create(
+            vendor=service.vendor, service=service, provider=provider,
+            starts_at=starts_at, ends_at=ends_at,
+            blocked_until=ends_at + timedelta(minutes=service.break_minutes),
+            service_name=service.name, price=service.price, currency=service.vendor.currency,
+            **customer,
+        )
+        send_created(booking, actor)
+        return booking
+
+
+def service_to_move(booking: Booking) -> Service:
+    """As it was booked, for the free times. Raises if the booking cannot be moved."""
+    _refuse_unless_confirmed(booking)
+    _refuse_if_begun(booking)
+    service = booking.service
+    if not service or service.is_hidden or not booking.vendor.is_active:
+        raise _not_bookable()
+    return as_booked(booking, service)
+
+
+def move_booking(booking: Booking, starts_at: datetime, side: str, member_id=None, actor=None) -> Booking:
+    """
+    To another free time, person or both. Keeps the price and the duration. If `member_id` is
+    None, the same person if they are free then, or else anyone.
+    """
+    with _saving():
+        if not booking.service:
+            raise _not_bookable()
+        service = _lock_calendar(booking.customer, booking.service)
+        booking = _lock_confirmed(booking)
+        _refuse_if_begun(booking)
+        provider = _choose_provider(as_booked(booking, service), starts_at, member_id, moving=booking)
+        old_start, old_provider = booking.starts_at, booking.provider
+        shift = starts_at - old_start
+        booking.provider = provider
+        booking.starts_at = starts_at
+        booking.ends_at += shift
+        booking.blocked_until += shift
+        booking.save(update_fields=["provider", "starts_at", "ends_at", "blocked_until"])
+        if side == Side.BUSINESS:
+            _record(Action.BOOKING_MOVED, booking, actor, old_starts_at=old_start.isoformat())
+        send_moved(booking, old_start, old_provider, side, actor)
+        return booking
+
+
+@contextmanager
+def _saving():
     try:
         with transaction.atomic():
-            service = _lock_calendar(customer.get("customer"), service)
-            if price is not None and price != service.price:
-                raise VendorError(
-                    _("The price has changed. Reload the page to see the new one."),
-                    "price_changed", status.HTTP_409_CONFLICT,
-                )
-            provider = _choose_provider(service, starts_at, member_id)
-            ends_at = starts_at + timedelta(minutes=service.duration_minutes)
-            booking = Booking.objects.create(
-                vendor=service.vendor, service=service, provider=provider,
-                starts_at=starts_at, ends_at=ends_at,
-                blocked_until=ends_at + timedelta(minutes=service.break_minutes),
-                service_name=service.name, price=service.price, currency=service.vendor.currency,
-                **customer,
-            )
-            send_created(booking, actor)
-            return booking
+            yield
     except IntegrityError as exc:
         # The database has the last word, should the locks ever miss something.
         if "bookings_no_double_booking" in str(exc):
@@ -71,6 +113,12 @@ def _not_free() -> VendorError:
     return VendorError(
         _("This time is no longer free. Please choose another one."), "not_free",
         status.HTTP_409_CONFLICT,
+    )
+
+
+def _not_bookable() -> VendorError:
+    return VendorError(
+        _("This service can no longer be booked."), "not_bookable", status.HTTP_409_CONFLICT
     )
 
 
@@ -99,29 +147,31 @@ def _lock_calendar(customer, service: Service) -> Service:
     locked = vendor and Service.objects.select_for_update(no_key=True).filter(
         pk=service.pk, is_hidden=False).first()
     if not locked:
-        raise VendorError(
-            _("This service can no longer be booked."), "not_bookable", status.HTTP_409_CONFLICT
-        )
+        raise _not_bookable()
     list(VendorMember.objects.select_for_update(no_key=True).filter(
         vendor=vendor, user__in=ids).order_by("pk"))
     locked.vendor = vendor
     return locked
 
 
-def _choose_provider(service: Service, starts_at: datetime, member_id):
-    """The chosen person, or the one with the fewest bookings that day. Raises if not free."""
+def _choose_provider(service: Service, starts_at: datetime, member_id, moving: Booking | None = None):
+    """
+    The chosen person, or the one `moving` is with, or the one with the fewest bookings that
+    day. Raises if not free.
+    """
     now = timezone.now()
     if not now < starts_at < now + timedelta(days=MAX_DAYS_AHEAD + 1):
         raise _not_free()
     day = starts_at.astimezone(ZoneInfo(service.vendor.timezone)).date()
-    free = next((t["provider_ids"] for t in free_times(service, day) if t["starts_at"] == starts_at), [])
+    free = next((t["provider_ids"] for t in free_times(service, day, moving) if t["starts_at"] == starts_at), [])
     if member_id is not None:
         free = [pk for pk in free if pk == member_id]
     near = timedelta(hours=12)
-    member = bookable_members().filter(pk__in=free).select_related("user").annotate(
+    members = bookable_members().filter(pk__in=free).select_related("user").annotate(
         load=Count("user__provided_bookings", filter=~Q(user__provided_bookings__status=Status.CANCELLED) & Q(
             user__provided_bookings__starts_at__range=(starts_at - near, starts_at + near)))
-    ).order_by("load", "created_at").first()
+    ).order_by("load", "created_at")
+    member = (moving and members.filter(user=moving.provider_id).first()) or members.first()
     if member is None:
         raise _not_free()
     return member.user
@@ -130,11 +180,7 @@ def _choose_provider(service: Service, starts_at: datetime, member_id):
 def cancel_by_customer(booking: Booking) -> Booking:
     with transaction.atomic():
         booking = _lock_confirmed(booking)
-        if booking.starts_at <= timezone.now():
-            raise VendorError(
-                _("This booking has already begun, so it cannot be cancelled."), "already_begun",
-                status.HTTP_409_CONFLICT,
-            )
+        _refuse_if_begun(booking)
         return _cancel(booking, Side.CUSTOMER)
 
 
@@ -157,12 +203,33 @@ def _lock_confirmed(booking: Booking) -> Booking:
     """Cancelled, completed and no-show are final."""
     booking = Booking.objects.select_for_update(of=("self",), no_key=True).select_related(
         "vendor", "customer", "provider").get(pk=booking.pk)
+    _refuse_unless_confirmed(booking)
+    return booking
+
+
+def _refuse_if_begun(booking: Booking) -> None:
+    if booking.starts_at <= timezone.now():
+        raise VendorError(
+            _("This booking has already begun, so it cannot be moved or cancelled."), "already_begun",
+            status.HTTP_409_CONFLICT,
+        )
+
+
+def _refuse_unless_confirmed(booking: Booking) -> None:
     if booking.status != Status.CONFIRMED:
         raise VendorError(
             _("This booking has already been cancelled or completed."), "not_confirmed",
             status.HTTP_409_CONFLICT,
         )
-    return booking
+
+
+def _record(action: str, booking: Booking, actor, **details) -> None:
+    """In the history of the business. What customers do themselves is not recorded."""
+    record(
+        action, vendor=booking.vendor, actor=actor, target=booking.customer,
+        name=booking.service_name, starts_at=booking.starts_at.isoformat(), **details,
+        **({} if booking.customer else {"guest": True}),
+    )
 
 
 def _cancel(booking: Booking, side: str, actor=None) -> Booking:
@@ -172,11 +239,7 @@ def _cancel(booking: Booking, side: str, actor=None) -> Booking:
     booking.cancelled_at = timezone.now()
     booking.save(update_fields=["status", "cancelled_by", "cancelled_at"])
     if side == Side.BUSINESS:
-        record(
-            Action.BOOKING_CANCELLED, vendor=booking.vendor, actor=actor, target=booking.customer,
-            name=booking.service_name, starts_at=booking.starts_at.isoformat(),
-            **({} if booking.customer else {"guest": True}),
-        )
+        _record(Action.BOOKING_CANCELLED, booking, actor)
     send_cancelled(booking, actor)
     return booking
 
@@ -199,7 +262,7 @@ def refuse_if_booked(member: VendorMember) -> None:
     count = future_bookings().filter(vendor=member.vendor_id, provider=member.user_id).count()
     if count:
         raise VendorError(
-            _("There are future bookings with this person: %(count)s. Cancel them first.")
+            _("There are future bookings with this person: %(count)s. Move or cancel them first.")
             % {"count": count},
             "has_bookings", status.HTTP_409_CONFLICT,
         )

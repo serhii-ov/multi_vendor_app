@@ -18,7 +18,8 @@ from . import services
 from .free_times import MAX_DAYS_AHEAD, free_times, next_free_day, today_in
 from .models import Booking
 from .serializers import (
-    CreateBookingSerializer, EnterBookingSerializer, MyBookingSerializer, StatusSerializer, VendorBookingSerializer, WhenSerializer,
+    CreateBookingSerializer, EnterBookingSerializer, MoveSerializer, MyBookingSerializer, StatusSerializer,
+    VendorBookingSerializer, WhenSerializer,
 )
 
 
@@ -49,30 +50,37 @@ def get_public_service(vendor_id, service_id) -> Service:
     )
 
 
+def _next_free_day(request, service: Service, moving: Booking | None = None) -> Response:
+    query = NextDayQuerySerializer(data=request.query_params)
+    query.is_valid(raise_exception=True)
+    day = next_free_day(
+        service, query.validated_data["after"], query.validated_data.get("provider_id"), moving)
+    return Response(NextDaySerializer({"date": day}).data)
+
+
+def _free_times(request, service: Service, moving: Booking | None = None) -> Response:
+    query = DayQuerySerializer(data=request.query_params)
+    query.is_valid(raise_exception=True)
+    day = query.validated_data["date"]
+    if day > today_in(service.vendor.timezone) + timedelta(days=MAX_DAYS_AHEAD):
+        raise serializers.ValidationError(
+            {"date": _("Choose a day within the next %(days)s days.") % {"days": MAX_DAYS_AHEAD}}
+        )
+    return Response(FreeTimeSerializer(free_times(service, day, moving), many=True).data)
+
+
 class NextFreeDayView(PublicAPIView):
     @extend_schema(parameters=[NextDayQuerySerializer], responses=NextDaySerializer)
     def get(self, request, vendor_id, service_id):
         """The next day with a free time, so that people need not try one day after another."""
-        service = get_public_service(vendor_id, service_id)
-        query = NextDayQuerySerializer(data=request.query_params)
-        query.is_valid(raise_exception=True)
-        day = next_free_day(service, query.validated_data["after"], query.validated_data.get("provider_id"))
-        return Response(NextDaySerializer({"date": day}).data)
+        return _next_free_day(request, get_public_service(vendor_id, service_id))
 
 
 class FreeTimesView(PublicAPIView):
     @extend_schema(parameters=[DayQuerySerializer], responses=FreeTimeSerializer(many=True))
     def get(self, request, vendor_id, service_id):
         """Times on one day when the service can be booked. Does not say why others are not free."""
-        service = get_public_service(vendor_id, service_id)
-        query = DayQuerySerializer(data=request.query_params)
-        query.is_valid(raise_exception=True)
-        day = query.validated_data["date"]
-        if day > today_in(service.vendor.timezone) + timedelta(days=MAX_DAYS_AHEAD):
-            raise serializers.ValidationError(
-                {"date": _("Choose a day within the next %(days)s days.") % {"days": MAX_DAYS_AHEAD}}
-            )
-        return Response(FreeTimeSerializer(free_times(service, day), many=True).data)
+        return _free_times(request, get_public_service(vendor_id, service_id))
 
 
 class BookingPagination(PageNumberPagination):
@@ -121,11 +129,58 @@ class CancelMyBookingView(VendorAPIView):
         return Response(MyBookingSerializer(services.cancel_by_customer(booking)).data)
 
 
+def get_my_booking(request, booking_id) -> Booking:
+    return get_object_or_404(
+        request.user.bookings.select_related("service__vendor", "vendor", "customer"), pk=booking_id)
+
+
+class MoveMyBookingView(VendorAPIView):
+    throttle_scope = "booking"  # each move sends emails
+
+    def get_throttles(self):
+        return super().get_throttles() if self.request.method == "PUT" else []
+
+    @extend_schema(parameters=[DayQuerySerializer], responses=FreeTimeSerializer(many=True))
+    def get(self, request, booking_id):
+        """Times on one day to which the booking can be moved. Its own time does not count as taken."""
+        booking = get_my_booking(request, booking_id)
+        return _free_times(request, services.service_to_move(booking), booking)
+
+    @extend_schema(request=MoveSerializer, responses=MyBookingSerializer)
+    def put(self, request, booking_id):
+        """Move the booking before it begins. The price and duration stay."""
+        booking = get_my_booking(request, booking_id)
+        data = self.validated(MoveSerializer).validated_data
+        booking = services.move_booking(
+            booking, data["starts_at"], Booking.Side.CUSTOMER, data.get("provider_id"))
+        return Response(MyBookingSerializer(booking).data)
+
+
+class MoveMyBookingNextDayView(VendorAPIView):
+    @extend_schema(parameters=[NextDayQuerySerializer], responses=NextDaySerializer)
+    def get(self, request, booking_id):
+        """The next day to which the booking can be moved."""
+        booking = get_my_booking(request, booking_id)
+        return _next_free_day(request, services.service_to_move(booking), booking)
+
+
 class VendorBookingsAPIView(TeamAPIView):
     def bookings(self):
         """The owner and admins see all bookings of the business, staff only their own."""
         bookings = Booking.objects.filter(vendor=self.vendor)
         return bookings if self.me.is_manager else bookings.filter(provider=self.me.user_id)
+
+    def get_booking(self, booking_id) -> Booking:
+        return get_object_or_404(
+            self.bookings().select_related("service__vendor", "vendor", "customer"), pk=booking_id)
+
+    def allowed_provider(self, member_id):
+        """Staff can only give bookings to themselves."""
+        if self.me.is_manager:
+            return member_id
+        if member_id not in (None, self.me.pk):
+            raise PermissionDenied(_("You can only enter bookings with yourself."))
+        return self.me.pk
 
     def data(self, bookings):
         services.mark_conflicts(self.vendor, bookings)
@@ -143,14 +198,10 @@ class VendorBookingListView(VendorBookingsAPIView):
     def post(self, request, vendor_id):
         """Enter a booking for a customer who called. Only free times; staff only for themselves."""
         data = self.validated(EnterBookingSerializer).validated_data
-        member_id = data.get("provider_id")
-        if not self.me.is_manager:
-            if member_id not in (None, self.me.pk):
-                raise PermissionDenied(_("You can only enter bookings with yourself."))
-            member_id = self.me.pk
         booking = services.enter_booking(
             get_public_service(vendor_id, data["service_id"]), data["starts_at"],
-            data["customer_name"], data.get("customer_phone", ""), member_id, actor=request.user,
+            data["customer_name"], data.get("customer_phone", ""),
+            self.allowed_provider(data.get("provider_id")), actor=request.user,
         )
         return Response(self.data([booking])[0], status=status.HTTP_201_CREATED)
 
@@ -163,3 +214,30 @@ class VendorBookingStatusView(VendorBookingsAPIView):
         new_status = self.validated(StatusSerializer).validated_data["status"]
         booking = services.set_status(booking, new_status, actor=request.user)
         return Response(self.data([booking])[0])
+
+
+class MoveVendorBookingView(VendorBookingsAPIView):
+    @extend_schema(parameters=[DayQuerySerializer], responses=FreeTimeSerializer(many=True))
+    def get(self, request, vendor_id, booking_id):
+        """Times on one day to which the booking can be moved. Its own time does not count as taken."""
+        booking = self.get_booking(booking_id)
+        return _free_times(request, services.service_to_move(booking), booking)
+
+    @extend_schema(request=MoveSerializer, responses=VendorBookingSerializer)
+    def put(self, request, vendor_id, booking_id):
+        """Move the booking before it begins. Staff can only move theirs, and not to others."""
+        booking = self.get_booking(booking_id)
+        data = self.validated(MoveSerializer).validated_data
+        booking = services.move_booking(
+            booking, data["starts_at"], Booking.Side.BUSINESS,
+            self.allowed_provider(data.get("provider_id")), actor=request.user,
+        )
+        return Response(self.data([booking])[0])
+
+
+class MoveVendorBookingNextDayView(VendorBookingsAPIView):
+    @extend_schema(parameters=[NextDayQuerySerializer], responses=NextDaySerializer)
+    def get(self, request, vendor_id, booking_id):
+        """The next day to which the booking can be moved."""
+        booking = self.get_booking(booking_id)
+        return _next_free_day(request, services.service_to_move(booking), booking)

@@ -13,6 +13,7 @@ export interface FreeTime {
 
 interface Booking {
   id: string;
+  service_id: string | null;
   service_name: string; // this and the price are as they were when it was booked
   starts_at: string;
   ends_at: string;
@@ -48,29 +49,53 @@ export interface EnteredBookingInput extends Omit<BookingInput, "price"> {
   customer_phone: string;
 }
 
+export type MoveInput = Pick<BookingInput, "starts_at" | "provider_id">;
+
+/** Where to ask for free times. */
+export interface TimeSource {
+  /** `date` is a day in the time zone of the business: "2027-01-31". */
+  freeTimes: (date: string) => Promise<FreeTime[]>;
+  /** The first day after `after` with a free time, or null. `providerId` "": anyone. */
+  nextFreeDay: (after: string, providerId: string) => Promise<{ date: string | null }>;
+}
+
+const nextDayPath = (after: string, providerId: string) =>
+  `next-free-day/?after=${after}${providerId && `&provider_id=${providerId}`}`;
+
+/** Times to which a booking can be moved. `path` is that of its time. */
+const moveTimes = (path: string): TimeSource => ({
+  freeTimes: (date) => sendAuthed(`${path}?date=${date}`),
+  nextFreeDay: (after, providerId) => sendAuthed(path + nextDayPath(after, providerId)),
+});
+
 const vendorPath = (vendorId: string) => `/vendors/${encodeURIComponent(vendorId)}/bookings/`;
 
 const publicPath = (vendorId: string, serviceId: string) =>
   `/public/vendors/${encodeURIComponent(vendorId)}/services/${serviceId}/`;
 
 export const bookingsApi = {
-  /** The first day after `after` with a free time, or null. Works without logging in. */
-  nextFreeDay: (vendorId: string, serviceId: string, after: string, providerId: string) =>
-    send<{ date: string | null }>(`${publicPath(vendorId, serviceId)}next-free-day/?after=${after}${
-      providerId && `&provider_id=${providerId}`}`),
-  /** `date` is a day in the time zone of the business: "2027-01-31". Works without logging in. */
-  freeTimes: (vendorId: string, serviceId: string, date: string) =>
-    send<FreeTime[]>(`${publicPath(vendorId, serviceId)}free-times/?date=${date}`),
+  /** Of a service. Works without logging in. */
+  times: (vendorId: string, serviceId: string): TimeSource => ({
+    freeTimes: (date) => send(`${publicPath(vendorId, serviceId)}free-times/?date=${date}`),
+    nextFreeDay: (after, providerId) => send(publicPath(vendorId, serviceId) + nextDayPath(after, providerId)),
+  }),
 
   create: (input: BookingInput) => sendAuthed<MyBooking>("/bookings/", { method: "POST", json: input }),
   mine: (when: When, page: number) => sendAuthed<Page<MyBooking>>(`/bookings/?when=${when}&page=${page}`),
   cancel: (id: string) => sendAuthed<MyBooking>(`/bookings/${id}/cancel/`, { method: "POST" }),
+
+  moveTimes: (id: string) => moveTimes(`/bookings/${id}/time/`),
+  move: (id: string, input: MoveInput) =>
+    sendAuthed<MyBooking>(`/bookings/${id}/time/`, { method: "PUT", json: input }),
 
   /** Staff get only the bookings with them. */
   ofVendor: (vendorId: string, when: When, page: number) =>
     sendAuthed<Page<VendorBooking>>(`${vendorPath(vendorId)}?when=${when}&page=${page}`),
   enter: (vendorId: string, input: EnteredBookingInput) =>
     sendAuthed<VendorBooking>(vendorPath(vendorId), { method: "POST", json: input }),
+  moveTimesOfVendor: (vendorId: string, id: string) => moveTimes(`${vendorPath(vendorId)}${id}/time/`),
+  moveOfVendor: (vendorId: string, id: string, input: MoveInput) =>
+    sendAuthed<VendorBooking>(`${vendorPath(vendorId)}${id}/time/`, { method: "PUT", json: input }),
   setStatus: (vendorId: string, id: string, status: Exclude<BookingStatus, "confirmed">) =>
     sendAuthed<VendorBooking>(`${vendorPath(vendorId)}${id}/status/`, { method: "PUT", json: { status } }),
 };

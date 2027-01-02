@@ -44,12 +44,28 @@ urlpatterns = [
         bookings.CancelMyBookingView.as_view(), name="my-booking-cancel",
     ),
     path(
+        "api/v1/bookings/<uuid:booking_id>/time/",
+        bookings.MoveMyBookingView.as_view(), name="my-booking-time",
+    ),
+    path(
+        "api/v1/bookings/<uuid:booking_id>/time/next-free-day/",
+        bookings.MoveMyBookingNextDayView.as_view(), name="my-booking-next-free-day",
+    ),
+    path(
         "api/v1/vendors/<uuid:vendor_id>/bookings/",
         bookings.VendorBookingListView.as_view(), name="vendor-bookings",
     ),
     path(
         "api/v1/vendors/<uuid:vendor_id>/bookings/<uuid:booking_id>/status/",
         bookings.VendorBookingStatusView.as_view(), name="vendor-booking-status",
+    ),
+    path(
+        "api/v1/vendors/<uuid:vendor_id>/bookings/<uuid:booking_id>/time/",
+        bookings.MoveVendorBookingView.as_view(), name="vendor-booking-time",
+    ),
+    path(
+        "api/v1/vendors/<uuid:vendor_id>/bookings/<uuid:booking_id>/time/next-free-day/",
+        bookings.MoveVendorBookingNextDayView.as_view(), name="vendor-booking-next-free-day",
     ),
         
 ]

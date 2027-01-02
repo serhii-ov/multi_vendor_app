@@ -34,10 +34,29 @@ def send_cancelled(booking: Booking, actor=None) -> None:
         _send(booking.provider, subject, "cancelled_provider", booking)
 
 
-def _send(user, subject: str, template: str, booking: Booking) -> None:
+def send_moved(booking: Booking, old_start, old_provider, side: str, actor=None) -> None:
+    """To everyone concerned, except the member of the team who moved it."""
+    context = {
+        "old_when": _format(old_start, booking), "by_business": side == Booking.Side.BUSINESS,
+        "is_new": booking.provider != old_provider,
+    }
+    subject = _("Booking moved: %(what)s")
+    _send(booking.customer, subject, "moved_customer", booking, context)
+    if actor != booking.provider:
+        _send(booking.provider, subject, "moved_provider", booking, context)
+    if old_provider not in (booking.provider, actor):
+        _send(old_provider, _("Booking no longer with you: %(what)s"), "moved_away", booking, context, old_start)
+
+
+def _format(moment, booking: Booking) -> str:
+    return date_format(moment.astimezone(ZoneInfo(booking.vendor.timezone)), "j F Y, H:i")
+
+
+def _send(user, subject: str, template: str, booking: Booking, context=None, starts_at=None) -> None:
+    """`starts_at`: the time the email is about, if it is not that of the booking."""
     if user is None or not user.is_active:  # None: a guest, whose email address is not known
         return
-    local = booking.starts_at.astimezone(ZoneInfo(booking.vendor.timezone))
+    local = (starts_at or booking.starts_at).astimezone(ZoneInfo(booking.vendor.timezone))
     when = date_format(local, "j F Y, H:i")
     transaction.on_commit(partial(
         send_mail,
@@ -49,6 +68,7 @@ def _send(user, subject: str, template: str, booking: Booking) -> None:
             "customer": booking.customer_name,
             "provider": booking.provider.get_full_name(),
             "when": f"{date_format(local, 'l')}, {when}",
+            **(context or {}),
         }),
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[user.email],

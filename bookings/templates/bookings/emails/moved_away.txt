@@ -1,0 +1,5 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hi {{ first_name }},{% endblocktranslate %}
+
+{% blocktranslate with name=vendor.name %}The booking of {{ customer }} at {{ name }} has been moved to someone else, so this time is free again:{% endblocktranslate %}
+
+{% include "bookings/emails/_details.txt" %}{% endautoescape %}

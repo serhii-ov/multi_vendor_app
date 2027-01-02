@@ -5,6 +5,7 @@ Everything is calculated in UTC and only the week is read on the clocks of the b
 so days when the clocks change work too.
 """
 
+from copy import copy
 from datetime import date, datetime, time, timedelta, timezone as dt_timezone
 from zoneinfo import ZoneInfo
 
@@ -18,7 +19,7 @@ from vendors.models import MIDNIGHT, TimeOff, VendorMember
 from .models import Booking
 
 STEP = timedelta(minutes=15)  # a service can start at every quarter of an hour
-MAX_DAYS_AHEAD = 90  # also in frontend/src/pages/FreeTimes.tsx
+MAX_DAYS_AHEAD = 90  # also in frontend/src/pages/TimePicker.tsx
 DAY = timedelta(days=1)
 
 Span = tuple[datetime, datetime]
@@ -28,35 +29,49 @@ def today_in(zone: str) -> date:
     return timezone.now().astimezone(ZoneInfo(zone)).date()
 
 
-def free_times(service: Service, day: date) -> list[dict]:
+def free_times(service: Service, day: date, moving: Booking | None = None) -> list[dict]:
     """
     Start times on `day` in the time zone of the business, when the whole service fits:
     [{"starts_at": datetime, "provider_ids": [who is free then]}]. The service may end on
     the next day, if the person works past midnight.
+
+    `moving` is a booking that gets another time: its present one counts as free for others,
+    but is not offered again. `service` is then what as_booked() returns.
     """
     if day < today_in(service.vendor.timezone):
         return []
-    return _times_on(day, service, _providers(service, day, day))
+    return _times_on(day, service, _providers(service, day, day, moving), moving)
 
 
-def next_free_day(service: Service, after: date, member_id=None) -> date | None:
-    """The first day later than `after` with a free time, of anyone if `member_id` is None."""
+def as_booked(booking: Booking, service: Service) -> Service:
+    """A copy of `service`, not to be saved, with the duration and break it had when it was booked."""
+    service = copy(service)
+    service.duration_minutes = (booking.ends_at - booking.starts_at) // timedelta(minutes=1)
+    service.break_minutes = (booking.blocked_until - booking.ends_at) // timedelta(minutes=1)
+    return service
+
+
+def next_free_day(service: Service, after: date, member_id=None, moving: Booking | None = None) -> date | None:
+    """
+    The first day later than `after` with a free time, of anyone if `member_id` is None.
+    `moving`: see free_times().
+    """
     today = today_in(service.vendor.timezone)
     last = today + timedelta(days=MAX_DAYS_AHEAD)
     if after >= last:
         return None
     day = max(after + DAY, today)
     members = [
-        m for m in _providers(service, day, last) if member_id is None or m.pk == member_id
+        m for m in _providers(service, day, last, moving) if member_id is None or m.pk == member_id
     ]
     while day <= last:
-        if _times_on(day, service, members):
+        if _times_on(day, service, members, moving):
             return day
         day += DAY
     return None
 
 
-def _times_on(day: date, service: Service, members) -> list[dict]:
+def _times_on(day: date, service: Service, members, moving: Booking | None) -> list[dict]:
     """See free_times(). `members` come from _providers()."""
     zone = service.vendor.timezone
     now = timezone.now()
@@ -68,6 +83,8 @@ def _times_on(day: date, service: Service, members) -> list[dict]:
     for member in members:
         free = _subtract(_working_spans(member, day, zone), _busy_spans(member, pause))
         for start in _starts(free, length):
+            if moving and (member.user_id, start) == (moving.provider_id, moving.starts_at):
+                continue
             if start > now and day_start <= start < day_end:
                 found.setdefault(start, []).append(member.pk)
     return [{"starts_at": start, "provider_ids": found[start]} for start in sorted(found)]
@@ -80,7 +97,7 @@ def works_at(member: VendorMember, start: datetime, end: datetime, zone: str) ->
     return any(free_start <= start and end <= free_end for free_start, free_end in free)
 
 
-def _providers(service: Service, first_day: date, last_day: date):
+def _providers(service: Service, first_day: date, last_day: date, moving: Booking | None):
     """With the hours, time off and bookings that matter on these days."""
     zone = service.vendor.timezone
     start = _moment(first_day, MIDNIGHT, zone)
@@ -92,7 +109,8 @@ def _providers(service: Service, first_day: date, last_day: date):
         Prefetch("time_off", queryset=TimeOff.objects.filter(starts_at__lt=end, ends_at__gt=start)),
         # Of the person, so those in other businesses count too
         Prefetch("user__provided_bookings", queryset=Booking.objects.filter(
-            starts_at__lt=end, blocked_until__gt=start).exclude(status=Booking.Status.CANCELLED)),
+            starts_at__lt=end, blocked_until__gt=start).exclude(status=Booking.Status.CANCELLED).exclude(
+                pk=moving and moving.pk)),
     )
 
 

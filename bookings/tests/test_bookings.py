@@ -533,3 +533,133 @@ class DeletedCustomerTests(BookingTestCase):
             create_booking(self.customer, self.service, datetime(2027, 1, 4, 10, tzinfo=KYIV))
         self.assertEqual(caught.exception.code, "account_deleted")
         self.assertFalse(Booking.objects.exists())
+
+
+class MoveTests(BookingTestCase):
+    def url(self, booking, user=None, name="time"):
+        if user is None:
+            return reverse(f"my-booking-{name}", args=[booking.pk])
+        return reverse(f"vendor-booking-{name}", args=[self.vendor.pk, booking.pk])
+
+    def move(self, booking, clock="11:00", user=None, day=MONDAY, **data):
+        """By the customer, or by `user` of the business."""
+        self.client.force_authenticate(user or self.customer)
+        starts_at = datetime.fromisoformat(f"{day}T{clock}").replace(tzinfo=KYIV)
+        return self.client.put(
+            self.url(booking, user), {"starts_at": starts_at.isoformat(), **data}, format="json")
+
+    def offered(self, booking, user=None):
+        self.client.force_authenticate(user or self.customer)
+        res = self.client.get(self.url(booking, user), {"date": MONDAY})
+        self.assertEqual(res.status_code, 200, res.data)
+        return [datetime.fromisoformat(t["starts_at"]).astimezone(KYIV).strftime("%H:%M") for t in res.data]
+
+    def test_move(self):
+        booking = self.booked("10:00")
+        res = self.move(booking, "10:15")  # overlaps its own old time
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual((res.data["starts_at"], res.data["ends_at"], res.data["provider_name"]),
+                         ("2027-01-04T08:15:00Z", "2027-01-04T09:15:00Z", "Staff Doe"))
+        self.assertEqual(self.move(booking, "11:00").status_code, 200)
+        self.assertEqual(self.times(), ["09:00", "09:15", "09:30", "09:45", "10:00"])
+        self.assertEqual(Booking.objects.count(), 1)
+
+    def test_offered_times(self):
+        booking = self.booked("10:00")
+        self.assertEqual(self.offered(booking), ["09:00", "09:15", "09:30", "09:45", "10:15", "10:30", "10:45", "11:00"])
+        self.assertEqual(self.offered(booking, self.owner), self.offered(booking))
+        other = self.booked("11:00")
+        self.assertEqual(self.offered(booking), ["09:00", "09:15", "09:30", "09:45"])
+        self.assertRefused(self.move(booking, "11:00"), "not_free")
+        self.assertRefused(self.move(booking, "10:00"), "not_free")  # where it is already
+        self.assertRefused(self.move(booking, "08:00"), "not_free")
+        booking.refresh_from_db()
+        self.assertEqual(booking.starts_at, datetime(2027, 1, 4, 10, tzinfo=KYIV))
+        self.assertEqual(self.offered(other, self.staff), ["09:00"])
+
+    def test_next_free_day(self):
+        booking = self.booked("10:00")
+        for user in (None, self.staff):
+            self.client.force_authenticate(user or self.customer)
+            url = self.url(booking, user, "next-free-day")
+            self.assertEqual(self.client.get(url, {"after": "2027-01-01"}).data, {"date": MONDAY})
+            self.assertEqual(self.client.get(url, {"after": MONDAY}).data, {"date": "2027-01-11"})
+
+    def test_keeps_price_duration_and_break(self):
+        Service.objects.filter(pk=self.service.pk).update(break_minutes=10)
+        booking = self.booked("09:00")
+        Service.objects.filter(pk=self.service.pk).update(price=99, duration_minutes=170, break_minutes=0, name="New")
+        self.assertEqual(self.move(booking, "11:00").status_code, 200)
+        booking.refresh_from_db()
+        self.assertEqual((booking.price, booking.service_name, booking.ends_at, booking.blocked_until), (
+            1, "Cut", datetime(2027, 1, 4, 12, tzinfo=KYIV), datetime(2027, 1, 4, 12, 10, tzinfo=KYIV)))
+        self.service.refresh_from_db()
+        self.assertEqual(self.service.duration_minutes, 170)
+
+    def test_person(self):
+        self.service.providers.add(self.owner_member)
+        self.work(0, "09:00", "13:00", self.owner_member)
+        booking = self.booked("10:00", provider_id=self.staff_member.pk)
+        self.booked("09:00", provider_id=self.staff_member.pk)  # so the owner has fewer
+        self.assertEqual(self.move(booking, "11:00").data["provider_name"], "Staff Doe")
+        self.assertEqual(self.move(booking, "12:00").data["provider_name"], "Owner Doe")  # the only one free
+        self.assertEqual(
+            self.move(booking, "10:00", provider_id=self.staff_member.pk).data["provider_name"], "Staff Doe")
+        self.assertRefused(self.move(booking, "12:00", provider_id=self.staff_member.pk), "not_free")
+        res = self.move(booking, "10:00", provider_id=self.owner_member.pk)  # only the person
+        self.assertEqual(res.data["provider_name"], "Owner Doe")
+
+    def test_access(self):
+        self.service.providers.add(self.owner_member)
+        self.work(0, "09:00", "12:00", self.owner_member)
+        booking = self.booked("10:00", provider_id=self.staff_member.pk)
+        owners = self.booked("10:00", provider_id=self.owner_member.pk)
+        self.assertEqual(self.move(booking, "11:00", self.staff).status_code, 200)
+        self.assertEqual(self.move(booking, "09:00", self.staff, provider_id=self.owner_member.pk).status_code, 403)
+        self.assertEqual(self.move(owners, "11:00", self.staff).status_code, 404)
+        self.assertEqual(self.move(owners, "11:00", self.admin).status_code, 200)
+        self.assertEqual(self.move(owners, "11:00", self.customer).status_code, 404)  # not of the business
+        for user in (self.owner, None):  # not their booking; not logged in
+            self.client.force_authenticate(user)
+            for name in ("time", "next-free-day"):
+                self.assertEqual(self.client.get(self.url(booking, name=name)).status_code, 404 if user else 401)
+            self.assertEqual(
+                self.client.put(self.url(booking), {"starts_at": "2027-01-04T09:00Z"}).status_code, 404 if user else 401)
+        self.client.force_authenticate(self.customer)
+        self.assertEqual(self.client.put(self.url(booking), {}).status_code, 400)
+        self.assertEqual(self.client.get(self.url(booking)).status_code, 400)
+
+    def test_staff_keep_it(self):
+        self.service.providers.add(self.owner_member)
+        self.work(0, "09:00", "13:00", self.owner_member)
+        booking = self.booked("10:00", provider_id=self.staff_member.pk)
+        self.assertRefused(self.move(booking, "12:00", self.staff), "not_free")  # only the owner is free
+
+    def assertCannotMove(self, booking, code):
+        for user in (None, self.owner):
+            self.assertRefused(self.move(booking, "11:00", user), code)
+            self.assertRefused(self.client.get(self.url(booking, user), {"date": MONDAY}), code)
+
+    def test_when_it_cannot_be_moved(self):
+        booking = self.booked("10:00")
+        Service.objects.filter(pk=self.service.pk).update(is_hidden=True)
+        self.assertCannotMove(booking, "not_bookable")
+        Booking.objects.filter(pk=booking.pk).update(service=None)
+        self.assertCannotMove(booking, "not_bookable")
+        Booking.objects.filter(pk=booking.pk).update(service=self.service)
+        Service.objects.filter(pk=self.service.pk).update(is_hidden=False)
+        self.set_now("2027-01-04T10:00")
+        self.assertCannotMove(booking, "already_begun")
+        for status in ("completed", "no_show", "cancelled"):
+            Booking.objects.filter(pk=booking.pk).update(status=status)
+            self.assertCannotMove(booking, "not_confirmed")
+
+    def test_history(self):
+        booking = self.booked("10:00")
+        self.move(booking, "09:00")  # customers are not in the history
+        self.move(booking, "11:00", self.admin)
+        events = self.call(self.owner, "get", "history", self.vendor.pk).data["results"]
+        self.assertEqual([e["action"] for e in events if e["action"].startswith("booking")], ["booking.moved"])
+        self.assertEqual((events[0]["actor_name"], events[0]["target_name"], events[0]["details"]), (
+            "Admin Doe", "Stranger Doe", {
+                "name": "Cut", "starts_at": "2027-01-04T09:00:00+00:00", "old_starts_at": "2027-01-04T07:00:00+00:00"}))

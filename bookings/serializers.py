@@ -6,7 +6,7 @@ from common.validators import no_links_validator, normalize_phone, phone_validat
 from .models import Booking
 
 COMMON = [
-    "id", "service_name", "starts_at", "ends_at", "price", "currency", "status", "cancelled_by",
+    "id", "service_id", "service_name", "starts_at", "ends_at", "price", "currency", "status", "cancelled_by",
     "provider_name",
 ]
 
@@ -20,6 +20,14 @@ class CreateBookingSerializer(serializers.Serializer):
     price = serializers.DecimalField(
         max_digits=10, decimal_places=2, required=False,
         help_text="The price the customer saw. If it has changed since, nothing is booked.",
+    )
+
+
+class MoveSerializer(serializers.Serializer):
+    starts_at = serializers.DateTimeField()
+    provider_id = serializers.UUIDField(
+        required=False, allow_null=True,
+        help_text="Empty: the same person if they are free then, or else anyone. Staff keep their bookings.",
     )
 
 
@@ -67,6 +75,7 @@ class BookingVendorSerializer(serializers.Serializer):
 class MyBookingSerializer(serializers.ModelSerializer):
     """A booking as its customer sees it."""
 
+    service_id = serializers.UUIDField(read_only=True, allow_null=True)
     provider_name = serializers.CharField(source="provider.get_full_name", read_only=True)
     vendor = BookingVendorSerializer(read_only=True)
 
@@ -79,6 +88,7 @@ class MyBookingSerializer(serializers.ModelSerializer):
 class VendorBookingSerializer(serializers.ModelSerializer):
     """A booking as the business sees it."""
 
+    service_id = serializers.UUIDField(read_only=True, allow_null=True)
     provider_name = serializers.CharField(source="provider.get_full_name", read_only=True)
     customer_name = serializers.CharField(read_only=True)
     has_account = serializers.SerializerMethodField(

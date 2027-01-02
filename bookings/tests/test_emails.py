@@ -80,6 +80,44 @@ class EmailTests(BookingTestCase):
         emails = self.sent(self.set_status, Booking.objects.first(), "cancelled")
         self.assertEqual(list(emails), [self.staff.email])
 
+    def move(self, booking, clock, user=None, **data):
+        self.client.force_authenticate(user or self.customer)
+        url = reverse("vendor-booking-time", args=[self.vendor.pk, booking.pk]) if user else reverse(
+            "my-booking-time", args=[booking.pk])
+        return self.client.put(url, {"starts_at": f"2027-01-04T{clock}:00+02:00", **data}, format="json")
+
+    def test_moved(self):
+        booking = self.booked("10:00")
+        emails = self.sent(self.move, booking, "11:00")
+        self.assertEqual(set(emails), {self.customer.email, self.staff.email})
+        self.assertEqual(emails[self.customer.email].subject, "Booking moved: Cut, 4 January 2027, 11:00")
+        self.assertIn("Your booking at Salon of 4 January 2027, 10:00 has been moved.", emails[self.customer.email].body)
+        self.assertIn("Stranger Doe has moved the booking with you at Salon. It was on 4 January 2027, 10:00.",
+                      emails[self.staff.email].body)
+        emails = self.sent(self.move, booking, "09:00", self.staff)
+        self.assertEqual(list(emails), [self.customer.email])
+        self.assertIn("Salon has moved your booking of 4 January 2027, 11:00.", emails[self.customer.email].body)
+        self.assertIn("Monday, 4 January 2027, 09:00", emails[self.customer.email].body)
+
+    def test_moved_to_someone_else(self):
+        self.service.providers.add(self.owner_member)
+        self.work(0, "09:00", "12:00", self.owner_member)
+        booking = self.booked("10:00", provider_id=self.staff_member.pk)
+        emails = self.sent(self.move, booking, "11:00", self.admin, provider_id=self.owner_member.pk)
+        self.assertEqual(set(emails), {self.customer.email, self.staff.email, self.owner.email})
+        self.assertIn("The booking of Stranger Doe at Salon is now with you.", emails[self.owner.email].body)
+        old = emails[self.staff.email]
+        self.assertEqual(old.subject, "Booking no longer with you: Cut, 4 January 2027, 10:00")
+        self.assertIn("Monday, 4 January 2027, 10:00", old.body)
+        self.assertNotIn("11:00", old.body)
+
+    def test_moved_for_a_guest(self):
+        booking = self.booked("10:00")
+        Booking.objects.filter(pk=booking.pk).update(customer=None, guest_name="Olha Call")
+        emails = self.sent(self.move, booking, "11:00", self.owner)
+        self.assertEqual(list(emails), [self.staff.email])
+        self.assertIn("Salon has moved the booking of Olha Call with you.", emails[self.staff.email].body)
+
     def test_completed_sends_nothing(self):
         booking = self.booked()
         self.set_now("2027-01-04T12:00")

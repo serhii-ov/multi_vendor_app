@@ -18,8 +18,13 @@ export function StatusBadge({ booking }: {
   );
 }
 
+interface Listed {
+  id: string;
+  starts_at: string;
+}
+
 /** Upcoming bookings, or past and cancelled ones, page by page. */
-export function BookingList<T extends { id: string }>({ load, children }: {
+export function BookingList<T extends Listed>({ load, children }: {
   load: (when: When, page: number) => Promise<Page<T>>;
   children: (booking: T, onChanged: (booking: T) => void) => ReactNode;
 }) {
@@ -39,7 +44,7 @@ export function BookingList<T extends { id: string }>({ load, children }: {
   );
 }
 
-function Pages<T extends { id: string }>({ when, load, children }: {
+function Pages<T extends Listed>({ when, load, children }: {
   when: When;
   load: (page: number) => Promise<Page<T>>;
   children: (booking: T, onChanged: (booking: T) => void) => ReactNode;
@@ -59,7 +64,10 @@ function Pages<T extends { id: string }>({ when, load, children }: {
     });
   });
   const replace = (changed: T) => setData((all) => all && {
-    ...all, results: all.results.map((booking) => (booking.id === changed.id ? changed : booking)),
+    ...all,
+    // In the order of the server: the time may have changed
+    results: all.results.map((booking) => (booking.id === changed.id ? changed : booking))
+      .sort((a, b) => (Date.parse(a.starts_at) - Date.parse(b.starts_at)) * (when === "upcoming" ? 1 : -1)),
   });
 
   return (

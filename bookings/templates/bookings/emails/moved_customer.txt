@@ -1,0 +1,11 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hi {{ first_name }},{% endblocktranslate %}
+
+{% if by_business %}{% blocktranslate with name=vendor.name %}{{ name }} has moved your booking of {{ old_when }}.{% endblocktranslate %}{% else %}{% blocktranslate with name=vendor.name %}Your booking at {{ name }} of {{ old_when }} has been moved.{% endblocktranslate %}{% endif %}
+
+{% include "bookings/emails/_details.txt" %}{% blocktranslate %}With: {{ provider }}{% endblocktranslate %}
+{% if vendor.address %}{% blocktranslate with address=vendor.address %}Address: {{ address }}{% endblocktranslate %}
+{% endif %}{% if vendor.phone_number %}{% blocktranslate with phone=vendor.phone_number %}Phone: {{ phone }}{% endblocktranslate %}
+{% endif %}{% if vendor.email %}{% blocktranslate with email=vendor.email %}Email: {{ email }}{% endblocktranslate %}
+{% endif %}
+{% translate "If this time does not suit you, please move or cancel the booking under \"My bookings\" before it begins." %}
+{% endautoescape %}

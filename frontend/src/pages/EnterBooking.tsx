@@ -37,7 +37,7 @@ export function EnterBooking({ me, onEntered, onCancel }: {
       <h2>Add a booking</h2>
       <SelectField label="Service" value={service.id} onChange={(event) => setServiceId(event.target.value)}
         options={services.map((s): [string, string] => [s.id, s.name])} />
-      <TimePicker key={service.id} vendor={vendor} service={service} anyone={isManager}
+      <TimePicker key={service.id} vendor={vendor} times={bookingsApi.times(vendor.id, service.id)} anyone={isManager}
         providers={vendor.staff.filter(({ id }) => service.provider_ids.includes(id) && canEnter(id))}>
         {({ starts_at, provider_id, personName }, { pending, errors, save }) => {
           function submit(event: SubmitEvent<HTMLFormElement>) {
@@ -57,7 +57,7 @@ export function EnterBooking({ me, onEntered, onCancel }: {
                 <Field label="Phone (optional)" name="customer_phone" type="tel" maxLength={32} required={false}
                   autoComplete="off" hint="With the country code, e.g. +380501234567" error={errors.customer_phone} />
               </div>
-              <p className="muted">They get no emails and cannot cancel online, so please tell them the time.</p>
+              <p className="muted">They get no emails and cannot move or cancel it online, so please tell them the time.</p>
               <div className="actions">
                 <button disabled={pending}>{pending ? "Saving…" : "Add booking"}</button>
               </div>

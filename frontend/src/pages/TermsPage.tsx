@@ -40,10 +40,10 @@ export function TermsPage() {
           <li>The price is shown before you book, and you pay at the business. We do not take payments.</li>
           <li>A booking keeps its price and duration, even if the business changes the service later.</li>
           <li>
-            You can cancel free of charge on this website until the booking begins. Please do so as
+            You can move or cancel it free of charge on this website until it begins. Please do so as
             early as you can, so that someone else can have the time.
           </li>
-          <li>The business can cancel a booking too. We then email you.</li>
+          <li>The business can move or cancel a booking too. We then email you.</li>
           <li>If you do not come, the business can record that.</li>
         </ul>
       </Section>

@@ -1,9 +1,11 @@
+import { useState } from "react";
 import { Link } from "react-router";
 import { bookingsApi, type MyBooking } from "../bookingsApi";
 import { formatPrice } from "../format";
 import { formatInZone } from "../time";
 import { ErrorMessage, useAction } from "../ui";
 import { BookingList, StatusBadge } from "./BookingList";
+import { MoveBooking } from "./MoveBooking";
 
 /** What the current user has booked as a customer. */
 export function MyBookingsPage() {
@@ -19,6 +21,7 @@ export function MyBookingsPage() {
 
 function Item({ booking, onChanged }: { booking: MyBooking; onChanged: (booking: MyBooking) => void }) {
   const { pending, error, run } = useAction();
+  const [moving, setMoving] = useState(false);
   const { vendor } = booking;
   const when = formatInZone(booking.starts_at, vendor.timezone);
 
@@ -42,7 +45,16 @@ function Item({ booking, onChanged }: { booking: MyBooking; onChanged: (booking:
         <StatusBadge booking={booking} />
       </div>
       {booking.status === "confirmed" && Date.parse(booking.starts_at) > Date.now() && (
-        <div className="actions">
+        moving ? (
+          <MoveBooking booking={booking} vendorId={vendor.id} times={bookingsApi.moveTimes(booking.id)}
+            notice="We email you and the business."
+            move={(input) => bookingsApi.move(booking.id, input)} onClose={() => setMoving(false)}
+            onMoved={(moved) => {
+              setMoving(false);
+              onChanged(moved);
+            }} />
+        ) : <div className="actions">
+          <button className="secondary" disabled={pending} onClick={() => setMoving(true)}>Move</button>
           <button className="secondary" disabled={pending} onClick={cancel}>
             {pending ? "Cancelling…" : "Cancel booking"}
           </button>

@@ -7,6 +7,7 @@ import { ErrorMessage, LoadStatus, useAction, useLoad } from "../ui";
 import { vendorsApi, type Membership } from "../vendorsApi";
 import { BookingList, StatusBadge } from "./BookingList";
 import { EnterBooking } from "./EnterBooking";
+import { MoveBooking } from "./MoveBooking";
 
 /** Bookings of a business. Staff see only those with them. */
 export function VendorBookingsPage() {
@@ -55,6 +56,7 @@ function Item({ me, booking, onChanged }: {
   onChanged: (booking: VendorBooking) => void;
 }) {
   const { pending, error, run } = useAction();
+  const [moving, setMoving] = useState(false);
   const { id: vendorId, timezone } = me.vendor;
   const when = formatInZone(booking.starts_at, timezone);
   const begun = Date.parse(booking.starts_at) <= Date.now();
@@ -80,17 +82,32 @@ function Item({ me, booking, onChanged }: {
       </div>
       {booking.outside_work_time && (
         <p className="message error">
-          {booking.provider_name} has time off or other working hours then. Call the customer or cancel the booking.
+          {booking.provider_name} has time off or other working hours then. Move the booking, call the customer or cancel it.
         </p>
       )}
       {booking.no_longer_provides && (
         <p className="message error">
-          {booking.provider_name} no longer provides this service. If they cannot do it this time, call
-          the customer or cancel the booking.
+          {booking.provider_name} no longer provides this service. If they cannot do it this time, move
+          the booking, call the customer or cancel it.
         </p>
       )}
-      {booking.status === "confirmed" && (
+      {booking.status === "confirmed" && moving && (
+        <MoveBooking booking={booking} vendorId={vendorId} times={bookingsApi.moveTimesOfVendor(vendorId, booking.id)}
+          onlyMemberId={me.role === "staff" ? me.member_id : undefined}
+          notice={booking.has_account
+            ? "We email the customer. Please ask them first whether the time suits them."
+            : "Please call the customer: they get no email."}
+          move={(input) => bookingsApi.moveOfVendor(vendorId, booking.id, input)} onClose={() => setMoving(false)}
+          onMoved={(moved) => {
+            setMoving(false);
+            onChanged(moved);
+          }} />
+      )}
+      {booking.status === "confirmed" && !moving && (
         <div className="actions">
+          {!begun && (
+            <button className="secondary" disabled={pending} onClick={() => setMoving(true)}>Move</button>
+          )}
           {begun && (
             <>
               <button className="secondary" disabled={pending}

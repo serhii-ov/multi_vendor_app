@@ -24,12 +24,12 @@ export function FreeTimes({ vendor, service, providers }: {
           <strong>Booked:</strong> {booked.service_name} with {booked.provider_name}
           , {formatInZone(booked.starts_at, vendor.timezone)} ({vendor.timezone}).
         </p>
-        <p>We have emailed you the details. You can cancel under <Link to="/bookings">My bookings</Link>.</p>
+        <p>We have emailed you the details. You can move or cancel it under <Link to="/bookings">My bookings</Link>.</p>
       </div>
     );
   }
   return (
-    <TimePicker vendor={vendor} service={service} providers={providers} anyone>
+    <TimePicker vendor={vendor} times={bookingsApi.times(vendor.id, service.id)} providers={providers} anyone>
       {({ starts_at, provider_id, personName }, { pending, save }) => (
         <>
           <p>

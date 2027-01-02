@@ -9,6 +9,9 @@ const FIELD_NAMES: Record<string, string> = {
   duration_minutes: "duration in minutes", break_minutes: "break in minutes", price: "price", providers: "who provides it",
 };
 
+const formatMoment = (value: unknown) =>
+  new Date(String(value)).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+
 const quoted = (value: unknown) => (value ? `“${String(value)}”` : "nothing");
 
 function describeChanges(changes: Record<string, [string, string] | null>): string {
@@ -21,6 +24,7 @@ function describeChanges(changes: Record<string, [string, string] | null>): stri
 /** What happened, as the end of a sentence that starts with the person's name. */
 function describe({ action, target_name, details }: AuditEvent): string {
   const person = target_name ?? "a former user";
+  const customer = details.guest ? "a customer without an account" : person;
   const email = String(details.email ?? "someone whose address was removed");
   switch (action) {
     case "vendor.created": return "created the business";
@@ -52,8 +56,10 @@ function describe({ action, target_name, details }: AuditEvent): string {
     case "service.hidden": return `hid the service ${quoted(details.name)}`;
     case "service.shown": return `made the service ${quoted(details.name)} visible again`;
     case "booking.cancelled":
-      return `cancelled the booking of ${details.guest ? "a customer without an account" : person} (${String(details.name)}, ${
-        new Date(String(details.starts_at)).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })})`;
+      return `cancelled the booking of ${customer} (${String(details.name)}, ${formatMoment(details.starts_at)})`;
+    case "booking.moved":
+      return `moved the booking of ${customer} (${String(details.name)}, ${formatMoment(details.old_starts_at)}) to ${
+        details.starts_at === details.old_starts_at ? "another person" : formatMoment(details.starts_at)}`;
     case "account.login": return details.site === "admin" ? "Logged in to the admin site" : "Logged in";
     case "account.logout_all": return "Logged out on all devices";
     case "account.password_changed": return "Password changed";
@@ -101,7 +107,7 @@ export function EventList({ load, showActor }: {
                 {describe(event)}
               </span>
               <span className="muted">
-                {new Date(event.created_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}
+                {formatMoment(event.created_at)}
               </span>
             </div>
           </li>
