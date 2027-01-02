@@ -19,7 +19,8 @@ SEND = "django.core.mail.backends.locmem.EmailBackend.send_messages"
 
 
 @override_settings(
-    FRONTEND_PASSWORD_RESET_URL="https://app.test/password/reset?uid={uid}&token={token}"
+    FRONTEND_PASSWORD_RESET_URL="https://app.test/password/reset?uid={uid}&token={token}",
+    DEMO_MESSAGES=False,
 )
 class PasswordTests(APITestCase):
     def setUp(self):
@@ -119,6 +120,20 @@ class PasswordTests(APITestCase):
         CustomUser.objects.update(is_active=False)
         self.assertEqual(self.request_link().data, known)
         self.assertEqual(len(mail.outbox), 1)
+
+    def test_link_is_in_the_answer_only_for_demonstrations(self):
+        self.assertIsNone(self.request_link().data["demo_message"])
+        self.assertIsNone(self.request_link("nobody@example.com").data["demo_message"])
+
+        with override_settings(DEMO_MESSAGES=True):
+            message = self.request_link().data["demo_message"]  # without waiting a minute
+            self.assertIn(message["link"], message["text"])
+            unknown = self.request_link("nobody@example.com").data["demo_message"]
+        self.assertIsNone(unknown["link"])
+        self.assertIn("no active account", unknown["text"])
+
+        uid, token = re.search(r"uid=(\S+)&token=(\S+)", message["link"]).groups()
+        self.assertEqual(self.reset({"uid": uid, "token": token}).status_code, 200)
 
     def test_mail_failure_does_not_reveal_the_account(self):
         with mock.patch(SEND, side_effect=OSError), self.assertLogs("django", "ERROR"):

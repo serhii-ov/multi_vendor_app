@@ -250,8 +250,9 @@ LOGGING = {
     },
 }
 
-# For demonstrations: the sign-up and profile pages show the SMS codes and emails themselves.
-# Anyone could then use a phone number or email that is not theirs, so it never works in production.
+# For demonstrations: the sign-up, profile and "Forgot your password?" pages show the SMS codes and
+# emails themselves. Anyone could then use a phone number or email that is not theirs, and take over
+# any account, so it never works in production.
 DEMO_MESSAGES = DEBUG and env_bool("DEMO_MESSAGES")
 
 SMS_BACKEND = os.getenv("SMS_BACKEND", "users.sms.ConsoleSMSBackend")

@@ -43,23 +43,33 @@ def set_password(user, new_password: str, reset: bool = False) -> None:
     logger.info("Password of user %s changed", user.pk)
 
 
-def request_password_reset(email: str) -> None:
-    """Email a reset link. Says nothing about whether the account exists."""
+def request_password_reset(email: str) -> dict | None:
+    """
+    Email a reset link.
+
+    Returns the message with the link, which must stay secret: only for demonstrations, see
+    DEMO_MESSAGES.
+    """
     if not settings.FRONTEND_PASSWORD_RESET_URL:
         raise ImproperlyConfigured("Set FRONTEND_PASSWORD_RESET_URL to send password reset emails.")
     user = User.objects.filter(email=normalize_email(email), is_active=True).first()
-    if user is None or not cache.add(f"password-reset:{user.pk}", True, RESET_EMAIL_COOLDOWN):
-        return
+    if user is None:
+        return {"text": _("No email was sent: there is no active account with this address."), "link": None}
+    # A demonstration shows a link each time
+    if not cache.add(f"password-reset:{user.pk}", True, RESET_EMAIL_COOLDOWN) and not settings.DEMO_MESSAGES:
+        return None
     url = settings.FRONTEND_PASSWORD_RESET_URL.format(
         uid=urlsafe_base64_encode(force_bytes(user.pk)),
         token=default_token_generator.make_token(user),
     )
     # Nobody waits for the mail server: the time of the answer would reveal that the account exists.
-    send_user_mail(
-        user, _("Reset your password"), "password_reset",
+    subject = _("Reset your password")
+    body = send_user_mail(
+        user, subject, "password_reset",
         {"reset_url": url, "minutes": settings.PASSWORD_RESET_TIMEOUT // 60},
         expires_at=timezone.now() + timedelta(seconds=settings.PASSWORD_RESET_TIMEOUT), only_latest=True,
     )
+    return {"text": f"{subject}\n\n{body}", "link": url}
 
 
 def get_user_for_reset(uid: str, token: str):

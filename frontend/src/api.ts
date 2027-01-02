@@ -254,7 +254,8 @@ export const api = {
     post<Tokens>("/auth/token/", { email, password, code }),
   /** Ends every session of the user, including this one. */
   logoutAll: () => sendAuthed<null>("/auth/logout-all/", { method: "POST" }),
-  requestPasswordReset: (email: string) => post<{ detail: string }>("/auth/password/reset/", { email }),
+  requestPasswordReset: (email: string) =>
+    post<{ detail: string; demo_message: DemoMessage | null }>("/auth/password/reset/", { email }),
   resetPassword: (input: NewPasswordInput & { uid: string; token: string }) =>
     post<{ detail: string }>("/auth/password/reset/confirm/", input),
   /** Ends all sessions; the returned tokens start a new one here. */

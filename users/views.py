@@ -277,17 +277,25 @@ detail_response = inline_serializer("Detail", fields={"detail": serializers.Char
 
 
 class PasswordResetView(RegistrationView):
-    """Email a password reset link. The answer is the same if there is no such account."""
+    """
+    Email a password reset link. The answer is the same if there is no such account, and
+    `demo_message` is null, unless settings.DEMO_MESSAGES is on.
+    """
 
     throttle_scope = "password_reset"
 
-    @extend_schema(request=PasswordResetSerializer, responses={200: detail_response})
+    @extend_schema(request=PasswordResetSerializer, responses={200: inline_serializer(
+        "PasswordResetAnswer", fields={
+            "detail": serializers.CharField(), "demo_message": DemoMessageSerializer(allow_null=True),
+        },
+    )})
     def post(self, request):
         serializer = PasswordResetSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        services.request_password_reset(serializer.validated_data["email"])
+        message = services.request_password_reset(serializer.validated_data["email"])
         return Response({
-            "detail": _("If an account with this email exists, we have sent a link to reset its password.")
+            "detail": _("If an account with this email exists, we have sent a link to reset its password."),
+            "demo_message": message if settings.DEMO_MESSAGES else None,
         })
 
 

@@ -68,7 +68,7 @@ export function DemoBox({ kind, to, message }:
     <div className="message" role="status">
       <p className="muted">Demo {kind} to {to}</p>
       <p className="demo-text">{message.text}</p>
-      {message.link && <p><a href={message.link}>Open the confirmation link</a></p>}
+      {message.link && <p><a href={message.link}>Open the link</a></p>}
     </div>
   );
 }
