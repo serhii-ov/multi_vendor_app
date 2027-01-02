@@ -41,7 +41,7 @@ class MyReviewListView(VendorAPIView):
     def get(self, request):
         """All reviews the current user has written, and the bookings they can review."""
         return Response(MyReviewsSerializer({
-            "reviews": Review.objects.filter(booking__customer=request.user),
+            "reviews": services.reviews_by(request.user),
             "open": services.reviewable_bookings(request.user).values_list("pk", flat=True),
         }).data)
 
@@ -63,7 +63,7 @@ class MyReviewView(VendorAPIView):
     @extend_schema(responses={204: None})
     def delete(self, request, booking_id):
         """At any time."""
-        review = get_object_or_404(Review, booking=booking_id, booking__customer=request.user)
+        review = get_object_or_404(services.reviews_by(request.user), booking=booking_id)
         services.delete_review(review)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -85,10 +85,11 @@ class VendorReviewAPIView(TeamAPIView):
 class AnswerReviewView(VendorReviewAPIView):
     @extend_schema(request=AnswerSerializer, responses=VendorReviewSerializer)
     def post(self, request, vendor_id, review_id):
-        """Owner and admins, once. Everyone can read the answer."""
+        """Owner and admins, once, and again if the customer changes the review. Everyone can read it."""
         review = self.get_review(review_id)
-        answer = self.validated(AnswerSerializer).validated_data["answer"]
-        return Response(VendorReviewSerializer(services.answer_review(review, answer, request.user)).data)
+        data = self.validated(AnswerSerializer).validated_data
+        review = services.answer_review(review, data["answer"], data["version"], request.user)
+        return Response(VendorReviewSerializer(review).data)
 
 
 class ReportReviewView(VendorReviewAPIView):

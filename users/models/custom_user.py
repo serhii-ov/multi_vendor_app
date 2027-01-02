@@ -46,6 +46,9 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
         max_length=16, choices=settings.LANGUAGES, default="en"
     )
 
+    wants_review_emails = models.BooleanField(
+        default=True, help_text=_("May be asked by email for a review after a booking."))
+
     is_email_verified = models.BooleanField(default=False)
     is_phone_verified = models.BooleanField(default=False)
     terms_accepted_at = models.DateTimeField(null=True, blank=True)

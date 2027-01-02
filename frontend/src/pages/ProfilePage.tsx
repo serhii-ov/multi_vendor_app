@@ -84,6 +84,7 @@ function DetailsSection({ user }: { user: User }) {
         last_name: text(form, "last_name"),
         language: text(form, "language"),
         timezone: text(form, "timezone"),
+        wants_review_emails: form.has("wants_review_emails"),
       }));
     }).then(setSaved);
   }
@@ -105,6 +106,10 @@ function DetailsSection({ user }: { user: User }) {
           <SelectField label="Time zone" name="timezone" options={withCurrent(TIMEZONE_OPTIONS, user.timezone)}
             defaultValue={user.timezone} error={errors.timezone} />
         </div>
+        <label className="checkbox">
+          <input type="checkbox" name="wants_review_emails" defaultChecked={user.wants_review_emails} />
+          Ask me for reviews: one email after my first booking at a business
+        </label>
         <button disabled={pending}>{pending ? "Saving…" : "Save changes"}</button>
         {saved && <p className="message" role="status">Changes saved.</p>}
       </form>

@@ -83,6 +83,8 @@ export function PrivacyPage() {
           <li>
             Because we and our users have a legitimate interest in it: preventing abuse, a history
             that shows a business who changed what, and reviews that help others to choose.
+            We may email you once for each business you visit to ask for one. You can turn that off on your
+            profile page.
           </li>
           <li>Where the law obliges us to.</li>
         </ul>
@@ -133,7 +135,8 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>Reviews:</strong> until you delete them, or {DAYS.CLOSED_BUSINESS} days after the business
-            closes. If you delete your account, they stay without your name.
+            closes. If we had checked a review, we keep the fact that there was one, without its content.
+            If you delete your account, reviews stay without your name.
           </li>
           <li><strong>Logins and changes to your account:</strong> {DAYS.ACCOUNT_ACTIVITY} days.</li>
           <li>

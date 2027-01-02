@@ -9,13 +9,15 @@ interface Review {
   edited_at: string | null;
   answer: string;
   answered_at: string | null; // set without an answer: we have removed it
+  answer_outdated: boolean; // the customer has changed the review since
 }
 
 export interface PublicReview extends Review {
   author: string; // the first name. Empty: the account is deleted
 }
 
-export interface MyReview extends Review {
+export interface MyReview extends Omit<Review, "rating"> {
+  rating: number | null; // null: a removed review whose content the customer has deleted
   booking_id: string;
   status: "pending" | "published" | "removed";
   note: string; // why it was removed
@@ -27,6 +29,8 @@ export interface VendorReview extends Review {
   starts_at: string;
   reported_at: string | null;
   can_report: boolean;
+  can_answer: boolean;
+  version: string;
 }
 
 /** `average` is that of all published reviews, null if there are none. */
@@ -49,8 +53,8 @@ export const reviewsApi = {
   /** For the owner and admins. */
   ofVendor: (vendorId: string, page: number) =>
     sendAuthed<ReviewPage<VendorReview>>(`${vendorPath(vendorId)}?page=${page}`),
-  answer: (vendorId: string, id: string, answer: string) =>
-    sendAuthed<VendorReview>(`${vendorPath(vendorId)}${id}/answer/`, { method: "POST", json: { answer } }),
-  report: (vendorId: string, id: string, reason: string) =>
+  answer: (vendorId: string, { id, version }: VendorReview, answer: string) =>
+    sendAuthed<VendorReview>(`${vendorPath(vendorId)}${id}/answer/`, { method: "POST", json: { answer, version } }),
+  report: (vendorId: string, { id }: VendorReview, reason: string) =>
     sendAuthed<VendorReview>(`${vendorPath(vendorId)}${id}/report/`, { method: "POST", json: { reason } }),
 };

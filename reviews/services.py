@@ -3,22 +3,24 @@
 from datetime import timedelta
 
 from django.db import transaction
-from django.db.models import Avg, F, Q
+from django.db.models import Avg, Exists, F, OuterRef, Q
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from rest_framework import status
 
 from audit.services import Action, record
 from bookings.models import Booking
-from vendors.models import Vendor
+from vendors.models import Vendor, VendorMember
 from vendors.services import VendorError
 
 from . import emails
-from .models import Review
+from .models import Review, ReviewRequest
 
 Status = Review.Status
 
 WRITE_WITHIN = timedelta(days=30)  # after the booking; also in the texts of the frontend
+ASK_AFTER = timedelta(days=1)  # after the booking
+ASK_WITHIN = timedelta(days=3)  # later if the command was not running, but not about old bookings
 
 
 def reviewable_bookings(user):
@@ -58,8 +60,15 @@ def save_review(user, booking: Booking, rating: int, text: str) -> Review:
             )
             if not needs_check:
                 emails.send_new_review(review)
+        elif review.status == Status.DELETED:
+            # Or deleting and writing again would avoid the check
+            needs_check = True
+            review.rating, review.text, review.status = rating, text, Status.PENDING
+            review.created_at, review.edited_at = now, None
+            review.save()
         else:
             _refuse_if_removed(review)
+            was_outdated = review.answer_outdated
             if (rating, text) == (review.rating, review.text):
                 return review
             needs_check = review.checked_at is not None and review.status != Status.PENDING
@@ -67,6 +76,8 @@ def save_review(user, booking: Booking, rating: int, text: str) -> Review:
             if needs_check:  # an administrator accepted the old text only
                 review.status = Status.PENDING
             review.save()
+            if review.answer_outdated and not was_outdated and review.status == Status.PUBLISHED:
+                emails.send_changed(review)
         if needs_check:
             emails.send_to_check(review)
         return review
@@ -75,15 +86,28 @@ def save_review(user, booking: Booking, rating: int, text: str) -> Review:
 def delete_review(review: Review) -> None:
     with transaction.atomic():
         review = _locked(review)
-        _refuse_if_removed(review)  # or it could be written again
-        review.delete()
+        if not (review.checked_at or review.reported_at):
+            review.delete()
+            return
+        # An empty row remains, so that the next one cannot avoid our check or decision.
+        if review.status != Status.REMOVED:
+            review.status = Status.DELETED
+        review.rating, review.text, review.edited_at = None, "", None
+        review.answer, review.answered_at = "", None
+        review.report_reason, review.reported_at = "", None
+        review.save()
 
 
-def answer_review(review: Review, answer: str, actor) -> Review:
-    """Once: an answer cannot be changed."""
+def answer_review(review: Review, answer: str, seen: str, actor) -> Review:
+    """`seen` is the version of the review that the business has read."""
     with transaction.atomic():
         review = _locked_published(review)
-        if review.answered_at:
+        if seen != review.version:
+            raise VendorError(
+                _("The customer has changed this review. Reload the page and read it again."), "changed",
+                status.HTTP_409_CONFLICT,
+            )
+        if not review.can_answer:
             raise VendorError(
                 _("This review has already been answered."), "already_answered", status.HTTP_409_CONFLICT)
         review.answer, review.answered_at = answer, timezone.now()
@@ -113,6 +137,8 @@ def check_review(review: Review, publish: bool, note: str = "") -> Review:
     """The decision of an administrator. A removal can be taken back later by publishing."""
     with transaction.atomic():
         review = _locked(review)
+        if review.rating is None:
+            raise _deleted()
         before = review.status
         review.status = Status.PUBLISHED if publish else Status.REMOVED
         review.note = "" if publish else note
@@ -121,7 +147,7 @@ def check_review(review: Review, publish: bool, note: str = "") -> Review:
         if review.status != before:
             emails.send_decision(review)
             if publish:
-                emails.send_new_review(review)
+                emails.send_changed(review) if review.answer_outdated else emails.send_new_review(review)
             elif before == Status.PUBLISHED:  # else the business has never seen it
                 record(Action.REVIEW_REMOVED, vendor=review.vendor)
         return review
@@ -141,10 +167,14 @@ def remove_answer(review: Review, note: str) -> Review:
 def _locked(review: Review) -> Review:
     review = Review.objects.select_for_update(of=("self",), no_key=True).select_related(
         "vendor", "booking__customer").filter(pk=review.pk).first()
-    if review is None:
-        raise VendorError(
-            _("The customer has deleted this review."), "deleted", status.HTTP_409_CONFLICT)
+    if review is None or review.status == Status.DELETED:
+        raise _deleted()
     return review
+
+
+def _deleted() -> VendorError:
+    return VendorError(
+        _("The customer has deleted this review."), "deleted", status.HTTP_409_CONFLICT)
 
 
 def _locked_published(review: Review) -> Review:
@@ -170,13 +200,43 @@ def average_rating(vendor: Vendor) -> float | None:
     return average and round(float(average), 1)
 
 
+def reviews_by(user):
+    return Review.objects.filter(booking__customer=user).exclude(status=Status.DELETED)
+
+
+def queue_requests() -> int:
+    """Ask customers for a review the day after. Returns how many. May run several times at once."""
+    now = timezone.now()
+    bookings = Booking.objects.filter(
+        ends_at__gt=now - ASK_WITHIN, ends_at__lte=now - ASK_AFTER,
+        status__in=[Booking.Status.CONFIRMED, Booking.Status.COMPLETED],
+        vendor__is_active=True, customer__is_active=True, customer__wants_review_emails=True,
+    ).exclude(provider=F("customer")).exclude(
+        Exists(VendorMember.objects.filter(vendor=OuterRef("vendor"), user=OuterRef("customer"))),
+    ).exclude(
+        Exists(Review.objects.filter(vendor=OuterRef("vendor"), booking__customer=OuterRef("customer"))),
+    ).exclude(
+        Exists(ReviewRequest.objects.filter(vendor=OuterRef("vendor"), customer=OuterRef("customer"))),
+    ).select_related("vendor", "customer")
+    count = 0
+    for booking in bookings:
+        with transaction.atomic():
+            # Waits for another command that is asking the same customer
+            _request, created = ReviewRequest.objects.get_or_create(
+                vendor=booking.vendor, customer=booking.customer)
+            if created:
+                emails.send_request(booking)
+                count += 1
+    return count
+
+
 def export_user_reviews(user) -> list[dict]:
     return [
         {
             "business": r.vendor.name, "booking_starts_at": r.booking.starts_at, "rating": r.rating,
             "text": r.text, "status": r.status, "created_at": r.created_at, "answer": r.answer,
         }
-        for r in Review.objects.filter(booking__customer=user).select_related("vendor", "booking")
+        for r in reviews_by(user).select_related("vendor", "booking")
     ]
 
 

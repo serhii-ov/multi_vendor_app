@@ -46,7 +46,7 @@ class UserAdmin(BaseUserAdmin):
     fieldsets = (
         (None, {"fields": ("email", "password")}),
         (_("Personal info"), {"fields": ("first_name", "last_name", "phone_number", "avatar")}),
-        (_("Preferences"), {"fields": ("timezone", "language")}),
+        (_("Preferences"), {"fields": ("timezone", "language", "wants_review_emails")}),
         (_("Verification"), {"fields": (
             "is_email_verified", "is_phone_verified", "terms_accepted_at", "terms_version",
         )}),

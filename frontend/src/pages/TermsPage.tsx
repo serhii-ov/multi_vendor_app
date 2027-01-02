@@ -77,10 +77,14 @@ export function TermsPage() {
           </li>
           <li>
             If the business says that the customer did not come, or cancelled the booking after it began,
-            we check the review before publishing it. We do the same with changes to a review that we have checked.
+            we check the review before publishing it. We do the same if a review that we have checked is
+            changed, or if one that was reported or checked is deleted and written again.
           </li>
           <li>Write about your own experience. Do not insult anyone, or publish private details, advertising or anything illegal.</li>
-          <li>The business can answer each review once, and report one that breaks these rules. We then decide.</li>
+          <li>
+            The business can answer each review once, and once more if the customer changes it. It can report
+            one that breaks these rules. We then decide.
+          </li>
           <li>
             If we remove a review or an answer, we email the reason to whoever wrote it. If you disagree,
             write to {OPERATOR.email}, and we will look at it again.

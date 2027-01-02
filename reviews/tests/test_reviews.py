@@ -12,7 +12,7 @@ from bookings.models import Booking
 from bookings.tests.test_emails import EmailTestCase
 from bookings.tests.test_free_times import KYIV, MONDAY
 from reviews.models import Review
-from reviews.services import save_review
+from reviews.services import queue_requests, save_review
 from users.models import CustomUser
 from users.services import delete_account, export_account
 from vendors.models import Vendor, VendorMember
@@ -55,6 +55,9 @@ class ReviewTestCase(EmailTestCase):
 
     def act(self, name, review, user=None, **data):
         """`name`: answer or report."""
+        if name == "answer":
+            review.refresh_from_db()
+            data = {"version": review.version, **data}
         self.client.force_authenticate(user or self.owner)
         return self.client.post(
             reverse(f"review-{name}", args=[self.vendor.pk, review.pk]), data, format="json")
@@ -149,7 +152,7 @@ class PublicTests(ReviewTestCase):
         data = self.public().data
         self.assertEqual((data["count"], data["average"]), (1, 4.0))
         self.assertEqual(set(data["results"][0]), {
-            "id", "rating", "text", "created_at", "edited_at", "answer", "answered_at", "author"})
+            "id", "rating", "text", "created_at", "edited_at", "answer", "answered_at", "answer_outdated", "author"})
         self.assertEqual(data["results"][0]["author"], self.customer.first_name)
         url = reverse("public-reviews", args=[self.vendor.pk])
         with self.assertNumQueries(4):  # vendor, count, page with authors, average
@@ -175,6 +178,26 @@ class AnswerAndReportTests(ReviewTestCase):
         self.assertRefused(self.act("answer", review, answer="Again"), "already_answered")
         self.assertEqual(self.act("answer", review, answer=" ").status_code, 400)
 
+    def test_customer_changes_an_answered_review(self):
+        review = self.written(rating=5, text="Great")
+        old_version = review.version
+        self.act("answer", review, answer="Glad you liked it")
+        self.assertFalse(self.public().data["results"][0]["answer_outdated"])
+        self.at(MONDAY, "12:10")
+        emails = self.sent(self.write, rating=1, text="Terrible")
+        self.assertEqual(set(emails), {self.owner.email})
+        self.assertIn("marked as written before the change", emails[self.owner.email].body)
+        self.assertEqual(self.sent(self.write, rating=2, text="Terrible"), {})  # one email is enough
+        self.assertTrue(self.public().data["results"][0]["answer_outdated"])
+
+        self.at(MONDAY, "12:20")
+        self.assertRefused(self.act("answer", review, answer="Thanks!", version=old_version), "changed")
+        emails = self.sent(self.act, "answer", review, answer="We are sorry")
+        self.assertEqual(set(emails), {self.customer.email})
+        shown = self.public().data["results"][0]
+        self.assertEqual((shown["answer"], shown["answer_outdated"]), ("We are sorry", False))
+        self.assertRefused(self.act("answer", review, answer="Again"), "already_answered")
+
     def test_who(self):
         review = self.written()
         for user, status in [(self.staff, 403), (self.customer, 404), (self.admin, 200)]:
@@ -187,7 +210,7 @@ class AnswerAndReportTests(ReviewTestCase):
         VendorMember.objects.create(vendor=other, user=self.owner, role=VendorMember.Role.OWNER)
         self.client.force_authenticate(self.owner)
         url = reverse("review-answer", args=[other.pk, review.pk])
-        self.assertEqual(self.client.post(url, {"answer": "Hi"}).status_code, 404)
+        self.assertEqual(self.client.post(url, {"answer": "Hi", "version": review.version}).status_code, 404)
 
     def test_reported_review_stays_until_the_decision(self):
         review = self.written()
@@ -208,10 +231,35 @@ class DecisionTests(ReviewTestCase):
         self.assertIn("Reason: Insults a person", emails[self.customer.email].body)
         self.assertEqual(self.public().data["count"], 0)
         self.assertRefused(self.write(rating=1), "removed")
-        self.assertRefused(self.delete(), "removed")
         self.assertTrue(AuditEvent.objects.filter(action="review.removed", vendor=self.vendor).exists())
         self.sent(self.decided, review, "publish")
         self.assertEqual(self.public().data["count"], 1)
+
+    def test_customer_deletes_the_content_of_a_removed_review(self):
+        review = self.written()
+        self.act("answer", review, answer="Please stop")
+        self.decided(review, "remove", "Insults a person")
+        self.assertEqual(self.delete().status_code, 204)
+        review.refresh_from_db()
+        self.assertEqual((review.rating, review.text, review.answer, review.status), (None, "", "", "removed"))
+        self.assertRefused(self.write(), "removed")
+        self.assertEqual(self.decide(review, "publish").status_code, 200)  # refused: nothing to publish
+
+    def test_deleting_does_not_avoid_the_check(self):
+        for act in (lambda r: self.decided(r, "publish"), lambda r: self.act("report", r, reason="Insult")):
+            review = self.written()
+            act(review)
+            self.assertEqual(self.delete().status_code, 204)
+            self.assertEqual(self.delete().status_code, 404)
+            self.assertEqual(self.client.get(reverse("my-reviews")).data["reviews"], [])
+            self.assertEqual(export_account(self.customer)["reviews"], [])
+            self.assertEqual(set(self.sent(self.write, text="Insult")), {"check@site.test"})
+            self.assertEqual(self.public().data["count"], 0)
+            self.assertEqual(set(self.sent(self.decided, review, "publish")), {self.customer.email, self.owner.email})
+            Review.objects.all().delete()
+        self.written()
+        self.delete()
+        self.assertEqual(self.written().status, "published")  # nobody had checked or reported it
 
     def test_changed_after_a_check(self):
         review = self.written()
@@ -238,6 +286,58 @@ class DecisionTests(ReviewTestCase):
         self.assertRefused(self.act("answer", review, answer="Again"), "already_answered")
         review.refresh_from_db()
         self.assertEqual(review.note, "")
+
+
+class RequestTests(ReviewTestCase):
+    """The booking ended on Monday 4 January at 11:00."""
+
+    def ask(self, day="2027-01-05", clock="11:00"):
+        self.at(day, clock)
+        return self.sent(queue_requests)
+
+    def test_once_the_day_after(self):
+        self.assertEqual(self.ask(clock="10:59"), {})
+        emails = self.ask()
+        self.assertEqual(list(emails), [self.customer.email])
+        for text in ("How was your visit to Salon?", "https://site.test/bookings", "Ask me for reviews"):
+            self.assertIn(text, emails[self.customer.email].body)
+        self.assertEqual(self.ask(clock="11:01"), {})
+        self.at("2027-01-08", "12:00")
+        self.booked(day="2027-01-11")
+        self.assertEqual(self.ask("2027-01-12"), {})  # only once for each business
+
+    def test_command_was_not_running(self):
+        self.assertEqual(self.ask("2027-01-07", "11:01"), {})
+
+    def test_who_is_not_asked(self):
+        self.written()
+        self.assertEqual(self.ask(), {})
+        Review.objects.all().delete()
+        for status in ("cancelled", "no_show"):
+            Booking.objects.update(status=status)
+            self.assertEqual(self.ask(), {})
+        Booking.objects.update(status="completed")
+        CustomUser.objects.update(wants_review_emails=False)
+        self.assertEqual(self.ask(), {})
+        CustomUser.objects.update(wants_review_emails=True)
+        member = VendorMember.objects.create(vendor=self.vendor, user=self.customer, role=VendorMember.Role.STAFF)
+        self.assertEqual(self.ask(), {})
+        member.delete()
+        Booking.objects.update(customer=None, guest_name="Ann")
+        self.assertEqual(self.ask(), {})
+        Booking.objects.update(customer=self.customer, guest_name="")
+        self.assertEqual(len(self.ask()), 1)
+
+    def test_turn_off_in_the_profile(self):
+        self.client.force_authenticate(self.customer)
+        url = reverse("users:me")
+        self.assertFalse(self.client.patch(url, {"wants_review_emails": False}, format="json").data["wants_review_emails"])
+        # A photo is sent as a form, where a missing checkbox could count as unticked
+        CustomUser.objects.update(wants_review_emails=True)
+        self.customer.refresh_from_db()
+        self.client.patch(url, {"first_name": "New"}, format="multipart")
+        self.customer.refresh_from_db()
+        self.assertEqual((self.customer.first_name, self.customer.wants_review_emails), ("New", True))
 
 
 class SimultaneousTests(TransactionTestCase):

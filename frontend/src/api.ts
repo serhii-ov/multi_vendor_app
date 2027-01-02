@@ -13,6 +13,7 @@ export interface User {
   avatar: string | null;
   timezone: string;
   language: string;
+  wants_review_emails: boolean;
   is_email_verified: boolean;
   is_phone_verified: boolean;
   terms_accepted_at: string | null;
@@ -50,7 +51,7 @@ export interface RegisterInput {
 
 export type ProfileInput = Pick<
   User,
-  "first_name" | "last_name" | "timezone" | "language"
+  "first_name" | "last_name" | "timezone" | "language" | "wants_review_emails"
 >;
 
 /** Something recorded in the history. See audit/ in the backend. */

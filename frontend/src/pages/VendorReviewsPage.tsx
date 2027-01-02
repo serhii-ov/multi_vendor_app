@@ -40,7 +40,7 @@ function Item({ vendorId, review, onChanged }: {
     event.preventDefault();
     const value = text(new FormData(event.currentTarget), "text");
     void run(async () => {
-      onChanged(await reviewsApi[form!](vendorId, review.id, value));
+      onChanged(await reviewsApi[form!](vendorId, review, value));
       setForm(null);
     });
   }
@@ -57,7 +57,7 @@ function Item({ vendorId, review, onChanged }: {
         <form key={form} onSubmit={submit}>
           {form === "answer" ? (
             <TextAreaField label="Your answer" name="text" required maxLength={2000} error={error?.fields.answer}
-              hint="Everyone can read it. You can answer once and cannot change it later. Do not write anything private about the customer." />
+              hint="Everyone can read it. You cannot change it later, unless the customer changes the review. Do not write anything private about the customer." />
           ) : (
             <TextAreaField label="What is wrong with this review?" name="text" required maxLength={500}
               error={error?.fields.reason} hint="Only we read this. The review stays visible until we decide." />
@@ -68,9 +68,11 @@ function Item({ vendorId, review, onChanged }: {
             <button type="button" className="secondary" disabled={pending} onClick={() => open(null)}>Cancel</button>
           </div>
         </form>
-      ) : (!review.answered_at || review.can_report) && (
+      ) : (review.can_answer || review.can_report) && (
         <div className="actions">
-          {!review.answered_at && <button className="secondary" onClick={() => open("answer")}>Answer</button>}
+          {review.can_answer && (
+            <button className="secondary" onClick={() => open("answer")}>{review.answer ? "Replace answer" : "Answer"}</button>
+          )}
           {review.can_report && <button className="secondary" onClick={() => open("report")}>Report</button>}
         </div>
       )}

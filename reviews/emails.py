@@ -7,13 +7,17 @@ from django.utils.translation import gettext as _
 
 from common.links import page_link
 from outbox.services import queue_email
-from vendors.models import VendorMember
+from vendors.models import Vendor, VendorMember
 
 from .models import Review
 
 
 def send_new_review(review: Review) -> None:
     _to_owner(review, _("New review of %(name)s"), "new_review")
+
+
+def send_changed(review: Review) -> None:
+    _to_owner(review, _("A review of %(name)s has changed"), "changed")
 
 
 def send_answer_removed(review: Review, note: str) -> None:
@@ -30,6 +34,14 @@ def send_decision(review: Review) -> None:
     _to_customer(review, subject, "decision", published=published)
 
 
+def send_request(booking) -> None:
+    """Some count this as advertising, so each email says how to get no more of them."""
+    _send(
+        booking.customer, booking.vendor, _("How was %(name)s?"), "request", "bookings",
+        {"profile_link": page_link("")},
+    )
+
+
 def send_to_check(review: Review) -> None:
     """To the administrators."""
     if settings.COMPANY_REVIEW_EMAIL:
@@ -44,17 +56,19 @@ def send_to_check(review: Review) -> None:
 def _to_owner(review: Review, subject: str, template: str, **context) -> None:
     owner = review.vendor.memberships.filter(role=VendorMember.Role.OWNER).select_related("user").first()
     if owner:
-        _send(owner.user, review, subject, template, f"businesses/{review.vendor_id}/reviews", context)
+        _send(owner.user, review.vendor, subject, template, f"businesses/{review.vendor_id}/reviews",
+              {"review": review, **context})
 
 
 def _to_customer(review: Review, subject: str, template: str, **context) -> None:
     if review.booking.customer.is_active:
-        _send(review.booking.customer, review, subject, template, f"b/{review.vendor_id}", context)
+        _send(review.booking.customer, review.vendor, subject, template, f"b/{review.vendor_id}",
+              {"review": review, **context})
 
 
-def _send(user, review: Review, subject: str, template: str, path: str, context: dict) -> None:
+def _send(user, vendor: Vendor, subject: str, template: str, path: str, context: dict) -> None:
     """The review itself is not in the email: it may contain anything, and may change."""
-    name = review.vendor.name
+    name = vendor.name
     queue_email(user.email, subject % {"name": name}, render_to_string(f"reviews/emails/{template}.txt", {
-        "first_name": user.first_name, "name": name, "review": review, "link": page_link(path), **context,
+        "first_name": user.first_name, "name": name, "link": page_link(path), **context,
     }))

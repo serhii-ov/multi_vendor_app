@@ -28,7 +28,7 @@ class DecisionForm(forms.ModelForm):
         data = super().clean()
         # The admin saves in a transaction, so the row stays locked until the decision is saved.
         current = Review.objects.select_for_update().filter(pk=self.instance.pk).first()
-        if current is None or data.get("seen") != current.version:
+        if current is None or current.rating is None or data.get("seen") != current.version:
             raise ValidationError(_("The customer has changed or deleted the review. Reload the page."))
         if data.get("decision") in ("remove", "remove_answer") and not data.get("note"):
             self.add_error("note", _("Give a reason."))

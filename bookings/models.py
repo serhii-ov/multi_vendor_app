@@ -78,6 +78,7 @@ class Booking(models.Model):
         indexes = [
             models.Index(fields=["vendor", "starts_at"]),
             models.Index(fields=["customer", "starts_at"]),
+            models.Index(fields=["ends_at"]),  # for what follows a booking
             models.Index(
                 fields=["remind_at"], condition=Q(remind_at__isnull=False), name="bookings_remind_at"),
         ]

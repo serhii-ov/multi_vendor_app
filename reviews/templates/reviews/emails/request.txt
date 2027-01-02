@@ -1,0 +1,8 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hi {{ first_name }},{% endblocktranslate %}
+
+{% blocktranslate %}How was your visit to {{ name }}? Your review helps others to choose.{% endblocktranslate %}
+
+{% translate "You can write it in \"My bookings\", under \"Past and cancelled\":" %}{{ link }}
+
+{% blocktranslate %}We ask only once for each business. If you do not want these emails, untick "Ask me for reviews" on your profile page:{% endblocktranslate %}{{ profile_link }}
+{% endautoescape %}

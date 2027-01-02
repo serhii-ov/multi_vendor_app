@@ -20,6 +20,7 @@ interface Shown {
   created_at: string;
   edited_at: string | null;
   answer: string;
+  answer_outdated: boolean;
 }
 
 /** `by`: who wrote it, and about which booking if the reader may know. */
@@ -32,6 +33,7 @@ export function ReviewText({ review, by }: { review: Shown; by: string }) {
       {review.answer && (
         <div className="answer">
           <strong>Answer of the business</strong>
+          {review.answer_outdated && <p className="muted">Written before the customer changed the review.</p>}
           <p className="pre-line">{review.answer}</p>
         </div>
       )}

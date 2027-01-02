@@ -258,7 +258,7 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = [
             "id", "email", "phone_number", "first_name", "last_name", "full_name",
-            "avatar", "timezone", "language",
+            "avatar", "timezone", "language", "wants_review_emails",
             "is_email_verified", "is_phone_verified",
             "terms_accepted_at", "terms_version", "created_at",
         ]

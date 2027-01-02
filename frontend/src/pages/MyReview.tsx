@@ -17,6 +17,7 @@ export function MyReview({ bookingId, label, review, isOpen, onChanged }: {
 }) {
   const [editing, setEditing] = useState(false);
   const { pending, error, run } = useAction();
+  const rating = review?.rating ?? null;
   const canEdit = isOpen && review?.status !== "removed";
   if (!review && !canEdit) return null;
 
@@ -33,7 +34,8 @@ export function MyReview({ bookingId, label, review, isOpen, onChanged }: {
     if (!window.confirm("Delete your review and the answer to it?")) return;
     void run(async () => {
       await reviewsApi.remove(bookingId);
-      onChanged(null);
+      // That we have removed it stays visible.
+      onChanged(review?.status === "removed" ? { ...review, rating: null, text: "", answer: "" } : null);
     });
   }
 
@@ -41,7 +43,7 @@ export function MyReview({ bookingId, label, review, isOpen, onChanged }: {
     return (
       <form onSubmit={save}>
         <SelectField label="Your rating" name="rating" required options={RATINGS}
-          defaultValue={review ? String(review.rating) : ""} error={error?.fields.rating} />
+          defaultValue={rating ?? ""} error={error?.fields.rating} />
         <TextAreaField label="Your review (optional)" name="text" maxLength={2000} defaultValue={review?.text}
           error={error?.fields.text}
           hint="Everyone can read it, with your first name. Write about the service; please do not name people or write about anyone's health." />
@@ -55,7 +57,7 @@ export function MyReview({ bookingId, label, review, isOpen, onChanged }: {
   }
   return (
     <>
-      {review && <ReviewText review={review} by="Your review" />}
+      {review && rating !== null && <ReviewText review={{ ...review, rating }} by="Your review" />}
       {review?.status === "pending" && (
         <p className="message" role="status">We check this review before others can see it, and email you then.</p>
       )}
@@ -68,7 +70,7 @@ export function MyReview({ bookingId, label, review, isOpen, onChanged }: {
             {review ? "Edit review" : "Write a review"}
           </button>
         )}
-        {review && review.status !== "removed" && (
+        {rating !== null && (
           <button className="secondary" disabled={pending} aria-label={`Delete the review of ${label}`} onClick={remove}>
             Delete review
           </button>

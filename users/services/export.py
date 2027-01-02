@@ -10,7 +10,7 @@ from users.signals import account_exporting
 from .two_factor import two_factor_of
 
 PROFILE = [
-    "id", "email", "phone_number", "first_name", "last_name", "timezone", "language",
+    "id", "email", "phone_number", "first_name", "last_name", "timezone", "language", "wants_review_emails",
     "is_email_verified", "is_phone_verified", "terms_accepted_at", "terms_version",
     "created_at", "updated_at",
 ]
