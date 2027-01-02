@@ -48,7 +48,7 @@ export function VendorForm({ vendor, onSave, onCancel }: {
         defaultValue={vendor?.address} error={errors.address} />
       <div className="row">
         <SelectField label="Time zone" name="timezone" options={withCurrent(TIMEZONE_OPTIONS, timezone)}
-          hint="Working hours of the whole team are in this time zone."
+          hint={`Working hours of the whole team are in this time zone.${vendor ? " It cannot change while there are future bookings." : ""}`}
           defaultValue={timezone} error={errors.timezone} />
         <SelectField label="Currency" name="currency" required
           hint={vendor && "Prices of services are not converted: 100 stays 100."}

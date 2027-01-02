@@ -1,9 +1,13 @@
 """Account deletion requested by the user."""
 
 import logging
+import re
 
+from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model
+from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
+from django.db.models import Q
 
 from audit.services import forget_user as forget_user_in_history
 from outbox.services import forget_address
@@ -15,6 +19,8 @@ from .blocking import DELETED
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
+
+NOBODY = "Deleted user"
 
 
 def delete_account(user) -> None:
@@ -31,6 +37,7 @@ def delete_account(user) -> None:
         avatar_storage, avatar_name = user.avatar.storage, user.avatar.name
 
         forget_user_in_history(user)
+        _forget_in_admin_log(user)
         TwoFactor.objects.filter(user=user).delete()
         ContactChange.objects.filter(user=user).delete()
         PendingRegistration.objects.filter(user=user).delete()
@@ -52,3 +59,18 @@ def delete_account(user) -> None:
         delete_photo_later(avatar_storage, avatar_name)
 
     logger.info("Account %s deleted by its owner", user.pk)
+
+
+def _forget_in_admin_log(user) -> None:
+    """The admin site names people by their email address in its own log."""
+    LogEntry.objects.filter(
+        content_type=ContentType.objects.get_for_model(User), object_id=str(user.pk),
+    ).update(object_repr=NOBODY)
+    # Whole addresses only: "ann@example.com" is also the end of "joann@example.com".
+    address = re.compile(rf"(?<![\w.+-]){re.escape(user.email)}(?![\w-])", re.IGNORECASE)
+    for entry in LogEntry.objects.filter(
+        Q(object_repr__icontains=user.email) | Q(change_message__icontains=user.email)
+    ):
+        entry.object_repr = address.sub(NOBODY, entry.object_repr)
+        entry.change_message = address.sub(NOBODY, entry.change_message)
+        entry.save(update_fields=["object_repr", "change_message"])

@@ -17,7 +17,7 @@ from services.public import bookable_members
 from vendors.models import Vendor, VendorMember
 from vendors.services import VendorError
 
-from .emails import send_cancelled, send_created, send_moved, send_reminder
+from .emails import send_affected, send_cancelled, send_created, send_moved, send_reminder
 from .free_times import MAX_DAYS_AHEAD, as_booked, free_times, works_at
 from .models import Booking
 
@@ -297,6 +297,37 @@ def refuse_if_booked(member: VendorMember) -> None:
             % {"count": count},
             "has_bookings", status.HTTP_409_CONFLICT,
         )
+
+
+def refuse_if_times_change(vendor: Vendor, new_zone: str) -> None:
+    """A booking at 10:00 would still be at the same moment, but shown as another time."""
+    old, new = ZoneInfo(vendor.timezone), ZoneInfo(new_zone)
+    count = sum(
+        starts_at.astimezone(old).utcoffset() != starts_at.astimezone(new).utcoffset()
+        for starts_at in future_bookings().filter(vendor=vendor).values_list("starts_at", flat=True)
+    )
+    if count:
+        raise VendorError(
+            _("The time zone cannot change, because future bookings would be shown at another time "
+              "(%(count)s). Cancel them first, or wait until they are over.") % {"count": count},
+            "has_bookings", status.HTTP_409_CONFLICT,
+        )
+
+
+def report_affected(member: VendorMember, before: VendorMember, by_platform: bool) -> int:
+    """
+    The hours or time off of `member` have changed. Returns how many bookings do not fit, and
+    emails the owner about those that did before, unless the owner made the change.
+    """
+    zone = member.vendor.timezone
+    affected = [
+        b for b in future_bookings().filter(vendor=member.vendor, provider=member.user).order_by("starts_at")
+        if not works_at(member, b.starts_at, b.ends_at, zone)
+    ]
+    new = [b for b in affected if works_at(before, b.starts_at, b.ends_at, zone)]
+    if new and (by_platform or not member.is_owner):
+        send_affected(member, new)
+    return len(affected)
 
 
 def list_bookings(bookings, upcoming: bool):

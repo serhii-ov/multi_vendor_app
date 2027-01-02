@@ -6,7 +6,7 @@ from rest_framework import status
 
 from audit.services import Action, record
 from vendors.models import Vendor, VendorMember, VendorVerification
-from vendors.signals import currency_changing, vendor_closing
+from vendors.signals import currency_changing, timezone_changing, vendor_closing
 from .exceptions import VendorError
 from .verification import recheck_renamed
 from .work_time import notify_members_with_conflicts
@@ -70,6 +70,8 @@ def update_vendor(vendor: Vendor, data: dict, actor=None) -> None:
         vendor.save()
         if "name" in data and vendor.name != old.name:  # not for administrators: they pass no data
             recheck_renamed(vendor)
+        if vendor.timezone != old.timezone:
+            timezone_changing.send(sender=Vendor, vendor=old, timezone=vendor.timezone)
         if "currency" in data and vendor.currency != old.currency:
             currency_changing.send(sender=Vendor, vendor=vendor)
         changes = _changes(old, vendor)

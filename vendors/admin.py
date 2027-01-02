@@ -10,6 +10,7 @@ from . import services
 from .models import (
     StaffInvitation, TimeOff, Vendor, VendorMember, VendorVerification, WorkingHours, has_overlap,
 )
+from .signals import timezone_changing
 
 
 class VendorMemberInline(admin.TabularInline):
@@ -27,6 +28,20 @@ class VendorMemberInline(admin.TabularInline):
 
 
 class VendorForm(BlockForm):
+    def clean(self):
+        data = super().clean()
+        new_zone = self.cleaned_data.get("timezone")
+        if self.instance.pk and new_zone and "timezone" in self.changed_data:
+            try:
+                # The admin saves in a transaction, so nobody can book until it is saved.
+                vendor = Vendor.objects.select_for_update().get(pk=self.instance.pk)
+                timezone_changing.send(sender=Vendor, vendor=vendor, timezone=new_zone)
+            except services.VendorError as exc:
+                self.add_error("timezone", exc.message)
+            except Vendor.DoesNotExist:
+                pass  # a new business, which has its id already
+        return data
+
     def why_not_open(self):
         owner = services.owner_of(self.instance)
         if owner is None:
@@ -113,6 +128,11 @@ class VendorMemberAdmin(admin.ModelAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         return ["user", "vendor", "role", "suspended_at"] if obj else []
+
+    def save_related(self, request, form, formsets, change):
+        before = services.work_time_of(form.instance)
+        super().save_related(request, form, formsets, change)
+        services.report_work_time(before, by_platform=True)
 
     def has_delete_permission(self, request, obj=None):
         return False  # so a person or a business with a team cannot be deleted either

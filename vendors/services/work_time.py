@@ -13,8 +13,9 @@ from rest_framework import status
 from common.links import page_link
 from outbox.services import queue_email
 from vendors.models import (
-    MIDNIGHT, Vendor, VendorMember, WorkingHours, has_overlap,
+    MIDNIGHT, TimeOff, Vendor, VendorMember, WorkingHours, has_overlap,
     )
+from vendors.signals import work_time_changed
 from .exceptions import VendorError
 
 
@@ -22,9 +23,9 @@ DAY = timedelta(days=1)
 WEEK = timedelta(days=7)
 
 
-def set_working_hours(member: VendorMember, intervals: list[dict]) -> None:
+def set_working_hours(member: VendorMember, intervals: list[dict]) -> int:
     """
-    Replace the member's whole week.
+    Replace the member's whole week. Returns how many bookings do not fit the work time any more.
 
     `intervals` are dicts with weekday, start_time and end_time. Overlaps are checked here
     too, so callers other than the API cannot save them.
@@ -42,8 +43,33 @@ def set_working_hours(member: VendorMember, intervals: list[dict]) -> None:
             raise VendorError(
                 conflict_message(vendor), "working_hours_conflict", status.HTTP_409_CONFLICT
             )
+        before = work_time_of(member)
         member.working_hours.all().delete()
         WorkingHours.objects.bulk_create(WorkingHours(member=member, **i) for i in intervals)
+        return report_work_time(before)
+
+
+def add_time_off(member: VendorMember, **fields) -> tuple[TimeOff, int]:
+    """Returns it and how many bookings do not fit the work time any more."""
+    with transaction.atomic():
+        # Nobody can book the person meanwhile, or that booking would not be counted.
+        get_user_model().objects.select_for_update().get(pk=member.user_id)
+        before = work_time_of(member)
+        time_off = TimeOff.objects.create(member=member, **fields)
+        return time_off, report_work_time(before)
+
+
+def work_time_of(member: VendorMember) -> VendorMember:
+    """A copy of `member` that keeps the present hours and time off."""
+    return VendorMember.objects.select_related("user", "vendor").prefetch_related(
+        "working_hours", "time_off").get(pk=member.pk)
+
+
+def report_work_time(before: VendorMember, by_platform: bool = False) -> int:
+    """Call after a change, with the copy made before it. Returns how many bookings do not fit."""
+    answers = work_time_changed.send(
+        sender=VendorMember, member=work_time_of(before), before=before, by_platform=by_platform)
+    return sum(count for _receiver, count in answers)
 
 
 def conflict_message(vendor: Vendor) -> str:

@@ -1,0 +1,7 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}The working hours or time off of {{ person }} at {{ name }} have changed.{% endblocktranslate %}
+
+{% blocktranslate count count=bookings|length %}{{ count }} booking with them no longer fits:{% plural %}{{ count }} bookings with them no longer fit:{% endblocktranslate %}
+{% for booking in bookings %}- {{ booking.when }}, {{ booking.service_name }}
+{% endfor %}
+{% translate "They have not been cancelled, and the customers have not been told. Please move them, call the customers or cancel them:" %}{{ link }}
+{% endautoescape %}

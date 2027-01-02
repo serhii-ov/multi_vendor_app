@@ -47,6 +47,17 @@ function WorkTime({ vendorId, memberId }: Ids) {
   );
 }
 
+/** Bookings stay when the work time changes, so somebody has to decide about them. */
+function AffectedBookings({ count, vendorId }: { count: number; vendorId: string }) {
+  return count > 0 && (
+    <p className="message error" role="alert">
+      {count === 1 ? "1 booking with you does" : `${count} bookings with you do`} not fit your work time. Nothing
+      was cancelled and the customers do not know.{" "}
+      <Link to={`/businesses/${vendorId}/bookings`}>See your bookings</Link>
+    </p>
+  );
+}
+
 // --- Regular week ---------------------------------------------------------- //
 /** An interval in the editor. The key lets React follow a row while others are added or removed. */
 type Row = Interval & { key: number };
@@ -62,6 +73,7 @@ const toRow = (interval: Interval): Row => ({
 function HoursSection({ vendorId, memberId, initial, editable }: Ids & { initial: Interval[]; editable: boolean }) {
   const [rows, setRows] = useState(() => initial.map(toRow));
   const [saved, setSaved] = useState(false);
+  const [affected, setAffected] = useState(0);
   const { pending, error, run, clearError } = useAction();
 
   function change(update: (rows: Row[]) => Row[]) {
@@ -85,11 +97,12 @@ function HoursSection({ vendorId, memberId, initial, editable }: Ids & { initial
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     void run(async () => {
-      const { intervals } = await vendorsApi.setWorkingHours(
+      const { intervals, affected_bookings = 0 } = await vendorsApi.setWorkingHours(
         vendorId, memberId,
         rows.map(({ weekday, start_time, end_time }) => ({ weekday, start_time, end_time })),
       );
       setRows(intervals.map(toRow));
+      setAffected(affected_bookings);
     }).then(setSaved);
   }
 
@@ -165,6 +178,7 @@ function HoursSection({ vendorId, memberId, initial, editable }: Ids & { initial
         {error && <p className="message error" role="alert">{listError}</p>}
         <div className="actions"><button disabled={pending}>{pending ? "Saving…" : "Save week"}</button></div>
         {saved && <p className="message" role="status">Working hours saved.</p>}
+        {saved && <AffectedBookings count={affected} vendorId={vendorId} />}
       </form>
     </section>
   );
@@ -174,6 +188,7 @@ function HoursSection({ vendorId, memberId, initial, editable }: Ids & { initial
 function TimeOffSection({ vendorId, memberId, initial, timezone, editable }:
   Ids & { initial: TimeOff[]; timezone: string; editable: boolean }) {
   const [items, setItems] = useState(initial);
+  const [affected, setAffected] = useState(0);
   const { pending, error, run } = useAction();
   const errors = error?.fields ?? {};
 
@@ -188,6 +203,7 @@ function TimeOffSection({ vendorId, memberId, initial, timezone, editable }:
         reason: text(form, "reason"),
       });
       setItems((all) => [...all, added].sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at)));
+      setAffected(added.affected_bookings ?? 0);
       element.reset();
     });
   }
@@ -202,9 +218,11 @@ function TimeOffSection({ vendorId, memberId, initial, timezone, editable }:
             onRemove={editable ? async () => {
               await vendorsApi.removeTimeOff(vendorId, memberId, item.id);
               setItems((all) => all.filter(({ id }) => id !== item.id));
+              setAffected(0); // perhaps they fit again
             } : undefined} />
         ))}
       </ul>
+      <AffectedBookings count={affected} vendorId={vendorId} />
       {editable && (
         <form onSubmit={submit}>
           <ErrorMessage error={error} />

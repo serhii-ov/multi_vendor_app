@@ -3,13 +3,14 @@ from django.dispatch import receiver
 from outbox.signals import sending
 from users.signals import account_blocking, account_deleting, account_exporting
 from vendors.signals import (
-    member_leaving, retention_applying, vendor_closing, vendor_erasing, vendor_exporting,
+    member_leaving, retention_applying, timezone_changing, vendor_closing, vendor_erasing,
+    vendor_exporting, work_time_changed,
 )
 
 from .models import Booking
 from .services import (
     cancel_all, erase_guest_phones, erase_guests, export_user_bookings, export_vendor_bookings,
-    future_bookings, queue_reminders, refuse_if_booked,
+    future_bookings, queue_reminders, refuse_if_booked, refuse_if_times_change, report_affected,
 )
 
 
@@ -21,6 +22,16 @@ def on_sending(sender, **kwargs):
 @receiver(member_leaving)
 def on_member_leaving(sender, member, **kwargs):
     refuse_if_booked(member)
+
+
+@receiver(timezone_changing)
+def on_timezone_changing(sender, vendor, timezone, **kwargs):
+    refuse_if_times_change(vendor, timezone)
+
+
+@receiver(work_time_changed)
+def on_work_time_changed(sender, member, before, by_platform, **kwargs):
+    return report_affected(member, before, by_platform)
 
 
 @receiver(vendor_closing)

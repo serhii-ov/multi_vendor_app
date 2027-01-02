@@ -23,3 +23,12 @@ retention_applying = Signal()
 # Sent when the team changes the currency of its business, in the same transaction. A
 # receiver can refuse by raising VendorError. Argument: vendor, with the new currency.
 currency_changing = Signal()
+
+# Sent when a business gets another time zone, in the same transaction. A receiver can refuse
+# by raising VendorError. Arguments: vendor, as it was, and the new timezone.
+timezone_changing = Signal()
+
+# Sent after the hours or time off of a member have changed, in the same transaction.
+# Receivers return how many bookings do not fit any more. Arguments: member and before, the
+# same member with the old hours and time off, and by_platform: an administrator did it.
+work_time_changed = Signal()

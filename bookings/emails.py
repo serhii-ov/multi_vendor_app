@@ -14,6 +14,7 @@ from django.utils.translation import gettext as _
 from common.links import page_link
 from common.money import format_price
 from outbox.services import queue_email
+from vendors.models import VendorMember
 
 from .calendar_file import calendar_file
 from .models import Booking
@@ -55,6 +56,23 @@ def send_moved(booking: Booking, old_start, old_provider, side: str, actor=None)
         _send(booking.provider, subject, "moved_provider", booking, context)
     if old_provider not in (booking.provider, actor):
         _send(old_provider, _("Booking no longer with you: %(what)s"), "moved_away", booking, context, old_start)
+
+
+def send_affected(member: VendorMember, bookings: list[Booking]) -> None:
+    """To the owner: these no longer fit the work time of `member`."""
+    vendor = member.vendor
+    owner = vendor.memberships.filter(role=VendorMember.Role.OWNER).select_related("user").first()
+    if owner is None:
+        return
+    person = member.user.get_full_name()
+    queue_email(
+        owner.user.email,
+        _("Bookings with %(person)s need your attention") % {"person": person},
+        render_to_string("bookings/emails/affected.txt", {
+            "person": person, "name": vendor.name, "link": page_link(f"businesses/{vendor.pk}/bookings"),
+            "bookings": [{"when": _format(b.starts_at, b), "service_name": b.service_name} for b in bookings],
+        }),
+    )
 
 
 def _format(moment, booking: Booking) -> str:

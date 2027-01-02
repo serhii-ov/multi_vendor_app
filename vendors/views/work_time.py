@@ -35,7 +35,7 @@ class WorkingHoursView(WorkTimeAPIView):
     def put(self, request, vendor_id, member_id):
         """Replace the whole week. weekday: 0 = Monday. A day without intervals is a day off."""
         data = self.validated(WorkingHoursSerializer).validated_data
-        services.set_working_hours(self.member, data["working_hours"])
+        self.member.affected_bookings = services.set_working_hours(self.member, data["working_hours"])
         return Response(WorkingHoursSerializer(self.member).data)
 
 
@@ -46,9 +46,10 @@ class TimeOffListView(WorkTimeAPIView):
 
     @extend_schema(request=TimeOffSerializer, responses={201: TimeOffSerializer})
     def post(self, request, vendor_id, member_id):
-        serializer = self.validated(TimeOffSerializer)
-        serializer.save(member=self.member)
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
+        data = self.validated(TimeOffSerializer).validated_data
+        time_off, affected = services.add_time_off(self.member, **data)
+        time_off.affected_bookings = affected
+        return Response(TimeOffSerializer(time_off).data, status=status.HTTP_201_CREATED)
 
 
 class TimeOffDetailView(WorkTimeAPIView):

@@ -110,6 +110,7 @@ export interface Interval {
 export interface WorkingHours {
   timezone: string;
   intervals: Interval[];
+  affected_bookings?: number; // after a change: bookings that do not fit the work time any more
 }
 
 export interface TimeOff {
@@ -118,6 +119,7 @@ export interface TimeOff {
   ends_at: string;
   reason: string;
   created_at: string;
+  affected_bookings?: number; // after adding it: see WorkingHours
 }
 
 export type TimeOffInput = Pick<TimeOff, "starts_at" | "ends_at" | "reason">;

@@ -155,6 +155,8 @@ class IntervalSerializer(serializers.ModelSerializer):
 class WorkingHoursSerializer(serializers.Serializer):
     timezone = serializers.CharField(source="vendor.timezone", read_only=True)
     intervals = IntervalSerializer(source="working_hours", many=True, max_length=70)
+    affected_bookings = serializers.IntegerField(
+        read_only=True, help_text="Only after a change: how many bookings do not fit the work time any more.")
 
     def validate_intervals(self, intervals):
         if has_overlap((i["weekday"], i["start_time"], i["end_time"]) for i in intervals):
@@ -163,9 +165,12 @@ class WorkingHoursSerializer(serializers.Serializer):
 
 
 class TimeOffSerializer(serializers.ModelSerializer):
+    affected_bookings = serializers.IntegerField(
+        read_only=True, help_text="Only after a change: how many bookings do not fit the work time any more.")
+
     class Meta:
         model = TimeOff
-        fields = ["id", "starts_at", "ends_at", "reason", "created_at"]
+        fields = ["id", "starts_at", "ends_at", "reason", "created_at", "affected_bookings"]
         read_only_fields = ["id", "created_at"]
 
     def validate(self, attrs):

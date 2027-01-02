@@ -37,10 +37,13 @@ from .team import (
 )
 from .vendor import close_vendor, create_vendor, update_vendor
 from .verification import review_company, same_company, submit_company, verification_of
-from .work_time import conflict_message, find_conflicting_vendor, set_working_hours
+from .work_time import (
+    add_time_off, conflict_message, find_conflicting_vendor, report_work_time, set_working_hours, work_time_of,
+)
 
 __all__ = [
     "VendorError",
+    "add_time_off",
     "accept_invitation",
     "apply_retention_rules",
     "block_vendor",
@@ -60,6 +63,7 @@ __all__ = [
     "owner_of",
     "pending_invitations",
     "remove_member",
+    "report_work_time",
     "restore_member",
     "review_company",
     "same_company",
@@ -70,4 +74,5 @@ __all__ = [
     "unblock_vendor",
     "update_vendor",
     "verification_of",
+    "work_time_of",
 ]
