@@ -185,3 +185,66 @@ class AccessTests(FreeTimesTestCase):
             self.work(0, "09:00", "18:00", member)
         with self.assertNumQueries(5):  # service, people, hours, time off, bookings
             self.client.get(url, {"date": MONDAY})
+
+
+class NextFreeDayTests(FreeTimesTestCase):
+    def next(self, after="2027-01-01", service=None, **query):
+        self.client.force_authenticate(None)
+        url = reverse("next-free-day", args=[self.vendor.pk, (service or self.service).pk])
+        return self.client.get(url, {"after": after, **query})
+
+    def day(self, *args, **kwargs):
+        res = self.next(*args, **kwargs)
+        self.assertEqual(res.status_code, 200, res.data)
+        return res.data["date"]
+
+    def test_next_day(self):
+        self.work(0, "09:00", "10:00")
+        self.assertEqual(self.day(), "2027-01-04")
+        self.assertEqual(self.day("2027-01-03"), "2027-01-04")
+        self.assertEqual(self.day("2027-01-04"), "2027-01-11")
+        self.off("2027-01-10T00:00", "2027-01-19T00:00")
+        self.assertEqual(self.day("2027-01-04"), "2027-01-25")
+
+    def test_only_if_the_service_fits(self):
+        self.work(0, "09:00", "10:00")
+        self.work(2, "09:00", "11:00")
+        self.assertEqual(self.day(service=self.make(90, self.staff_member)), "2027-01-06")
+
+    def test_today_and_earlier_days(self):
+        self.work(4, "09:00", "14:00")  # Friday, today
+        self.assertEqual(self.day("2026-12-31"), "2027-01-01")
+        self.assertEqual(self.day("0001-01-01"), "2027-01-01")
+        self.set_now("2027-01-01T13:30")
+        self.assertEqual(self.day("2026-12-31"), "2027-01-08")
+
+    def test_person(self):
+        self.service.providers.add(self.owner_member)
+        self.work(0, "09:00", "10:00")
+        self.work(2, "09:00", "10:00", self.owner_member)
+        self.assertEqual(self.day(), "2027-01-04")
+        self.assertEqual(self.day(provider_id=self.owner_member.pk), "2027-01-06")
+        self.assertIsNone(self.day(provider_id=self.admin_member.pk))  # does not provide it
+
+    def test_nothing_as_far_as_people_can_book(self):
+        self.assertIsNone(self.day())
+        self.work(3, "09:00", "10:00")  # Thursdays; 1 April is the 90th day
+        self.assertEqual(self.day("2027-03-25"), "2027-04-01")
+        for after in ("2027-04-01", "2027-12-01", "9999-12-31"):
+            self.assertIsNone(self.day(after))
+
+    def test_input_and_access(self):
+        self.assertEqual(list(self.next("x").data), ["after"])
+        self.assertEqual(list(self.next(provider_id="x").data), ["provider_id"])
+        self.assertEqual(self.next(service=self.make(60, is_hidden=True)).status_code, 404)
+        close_vendor(self.vendor)
+        self.assertEqual(self.next().status_code, 404)
+
+    def test_does_not_query_per_day(self):
+        self.work(3, "09:00", "10:00")
+        self.off("2027-01-01T00:00", "2027-04-01T00:00")
+        self.client.force_authenticate(None)  # its own queries are not counted
+        url = reverse("next-free-day", args=[self.vendor.pk, self.service.pk])
+        with self.assertNumQueries(5):  # service, people, hours, time off, bookings
+            res = self.client.get(url, {"after": "2027-01-01"})
+        self.assertEqual(res.data["date"], "2027-04-01")

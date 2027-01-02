@@ -34,6 +34,10 @@ urlpatterns = [
         "api/v1/public/vendors/<uuid:vendor_id>/services/<uuid:service_id>/free-times/",
         bookings.FreeTimesView.as_view(), name="free-times",
     ),
+    path(
+        "api/v1/public/vendors/<uuid:vendor_id>/services/<uuid:service_id>/next-free-day/",
+        bookings.NextFreeDayView.as_view(), name="next-free-day",
+    ),
     path("api/v1/bookings/", bookings.MyBookingListView.as_view(), name="my-bookings"),
     path(
         "api/v1/bookings/<uuid:booking_id>/cancel/",

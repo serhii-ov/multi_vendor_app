@@ -14,7 +14,7 @@ from services.public import PublicAPIView
 from vendors.views.base import TeamAPIView, VendorAPIView
 
 from . import services
-from .free_times import MAX_DAYS_AHEAD, free_times, today_in
+from .free_times import MAX_DAYS_AHEAD, free_times, next_free_day, today_in
 from .models import Booking
 from .serializers import (
     CreateBookingSerializer, MyBookingSerializer, StatusSerializer, VendorBookingSerializer, WhenSerializer,
@@ -32,14 +32,38 @@ class FreeTimeSerializer(serializers.Serializer):
     )
 
 
+class NextDayQuerySerializer(serializers.Serializer):
+    after = serializers.DateField(help_text="Only days later than this one.")
+    provider_id = serializers.UUIDField(required=False, help_text="Empty: anyone.")
+
+
+class NextDaySerializer(serializers.Serializer):
+    date = serializers.DateField(allow_null=True, help_text="null: nothing is free as far as people can book.")
+
+
+def get_public_service(vendor_id, service_id) -> Service:
+    return get_object_or_404(
+        Service.objects.select_related("vendor"),
+        pk=service_id, vendor=vendor_id, vendor__is_active=True, is_hidden=False,
+    )
+
+
+class NextFreeDayView(PublicAPIView):
+    @extend_schema(parameters=[NextDayQuerySerializer], responses=NextDaySerializer)
+    def get(self, request, vendor_id, service_id):
+        """The next day with a free time, so that people need not try one day after another."""
+        service = get_public_service(vendor_id, service_id)
+        query = NextDayQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        day = next_free_day(service, query.validated_data["after"], query.validated_data.get("provider_id"))
+        return Response(NextDaySerializer({"date": day}).data)
+
+
 class FreeTimesView(PublicAPIView):
     @extend_schema(parameters=[DayQuerySerializer], responses=FreeTimeSerializer(many=True))
     def get(self, request, vendor_id, service_id):
         """Times on one day when the service can be booked. Does not say why others are not free."""
-        service = get_object_or_404(
-            Service.objects.select_related("vendor"),
-            pk=service_id, vendor=vendor_id, vendor__is_active=True, is_hidden=False,
-        )
+        service = get_public_service(vendor_id, service_id)
         query = DayQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
         day = query.validated_data["date"]

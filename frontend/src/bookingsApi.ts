@@ -43,10 +43,17 @@ export interface BookingInput {
 
 const vendorPath = (vendorId: string) => `/vendors/${encodeURIComponent(vendorId)}/bookings/`;
 
+const publicPath = (vendorId: string, serviceId: string) =>
+  `/public/vendors/${encodeURIComponent(vendorId)}/services/${serviceId}/`;
+
 export const bookingsApi = {
+  /** The first day after `after` with a free time, or null. Works without logging in. */
+  nextFreeDay: (vendorId: string, serviceId: string, after: string, providerId: string) =>
+    send<{ date: string | null }>(`${publicPath(vendorId, serviceId)}next-free-day/?after=${after}${
+      providerId && `&provider_id=${providerId}`}`),
   /** `date` is a day in the time zone of the business: "2027-01-31". Works without logging in. */
   freeTimes: (vendorId: string, serviceId: string, date: string) =>
-    send<FreeTime[]>(`/public/vendors/${encodeURIComponent(vendorId)}/services/${serviceId}/free-times/?date=${date}`),
+    send<FreeTime[]>(`${publicPath(vendorId, serviceId)}free-times/?date=${date}`),
 
   create: (input: BookingInput) => sendAuthed<MyBooking>("/bookings/", { method: "POST", json: input }),
   mine: (when: When, page: number) => sendAuthed<Page<MyBooking>>(`/bookings/?when=${when}&page=${page}`),

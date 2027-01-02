@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from services.models import Service
 from services.public import bookable_members
-from vendors.models import MIDNIGHT, TimeOff, VendorMember, WorkingHours
+from vendors.models import MIDNIGHT, TimeOff, VendorMember
 
 from .models import Booking
 
@@ -34,16 +34,38 @@ def free_times(service: Service, day: date) -> list[dict]:
     [{"starts_at": datetime, "provider_ids": [who is free then]}]. The service may end on
     the next day, if the person works past midnight.
     """
-    zone = service.vendor.timezone
-    if day < today_in(zone):
+    if day < today_in(service.vendor.timezone):
         return []
+    return _times_on(day, service, _providers(service, day, day))
+
+
+def next_free_day(service: Service, after: date, member_id=None) -> date | None:
+    """The first day later than `after` with a free time, of anyone if `member_id` is None."""
+    today = today_in(service.vendor.timezone)
+    last = today + timedelta(days=MAX_DAYS_AHEAD)
+    if after >= last:
+        return None
+    day = max(after + DAY, today)
+    members = [
+        m for m in _providers(service, day, last) if member_id is None or m.pk == member_id
+    ]
+    while day <= last:
+        if _times_on(day, service, members):
+            return day
+        day += DAY
+    return None
+
+
+def _times_on(day: date, service: Service, members) -> list[dict]:
+    """See free_times(). `members` come from _providers()."""
+    zone = service.vendor.timezone
     now = timezone.now()
     day_start, day_end = _moment(day, MIDNIGHT, zone), _moment(day + DAY, MIDNIGHT, zone)
     length = timedelta(minutes=service.duration_minutes)
     pause = timedelta(minutes=service.break_minutes)
 
     found: dict[datetime, list] = {}
-    for member in _providers(service, day, day_start, day_end + length + pause):
+    for member in members:
         free = _subtract(_working_spans(member, day, zone), _busy_spans(member, pause))
         for start in _starts(free, length):
             if start > now and day_start <= start < day_end:
@@ -58,11 +80,15 @@ def works_at(member: VendorMember, start: datetime, end: datetime, zone: str) ->
     return any(free_start <= start and end <= free_end for free_start, free_end in free)
 
 
-def _providers(service: Service, day: date, start: datetime, end: datetime):
-    """With only the hours, time off and bookings that matter between `start` and `end`."""
-    weekdays = [day.weekday(), (day + DAY).weekday()]
+def _providers(service: Service, first_day: date, last_day: date):
+    """With the hours, time off and bookings that matter on these days."""
+    zone = service.vendor.timezone
+    start = _moment(first_day, MIDNIGHT, zone)
+    # What begins on the last day may end on the next one.
+    end = _moment(last_day + DAY, MIDNIGHT, zone) + timedelta(
+        minutes=service.duration_minutes + service.break_minutes)
     return bookable_members().filter(services=service).select_related("user").prefetch_related(
-        Prefetch("working_hours", queryset=WorkingHours.objects.filter(weekday__in=weekdays)),
+        "working_hours",
         Prefetch("time_off", queryset=TimeOff.objects.filter(starts_at__lt=end, ends_at__gt=start)),
         # Of the person, so those in other businesses count too
         Prefetch("user__provided_bookings", queryset=Booking.objects.filter(

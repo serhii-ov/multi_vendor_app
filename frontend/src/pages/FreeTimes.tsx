@@ -46,22 +46,24 @@ export function FreeTimes({ vendor, service, providers }: Props) {
       </div>
       {inRange && (
         <Times key={`${date} ${personId}`} vendor={vendor} service={service} providers={providers}
-          date={date} personId={personId} onBooked={setBooked} />
+          date={date} personId={personId} onBooked={setBooked} onDate={setDate} />
       )}
       <p className="muted">Times are in the time zone of the business: {vendor.timezone}.</p>
     </div>
   );
 }
 
-function Times({ vendor, service, providers, date, personId, onBooked }: Props & {
+function Times({ vendor, service, providers, date, personId, onBooked, onDate }: Props & {
   date: string;
   personId: string;
   onBooked: (booking: MyBooking) => void;
+  onDate: (date: string) => void;
 }) {
   const { user } = useAuth();
   const location = useLocation();
   const { data, error: loadError, reload } = useLoad(() => bookingsApi.freeTimes(vendor.id, service.id, date));
   const [chosen, setChosen] = useState("");
+  const [isLast, setIsLast] = useState(false); // no later day has a free time
   const { pending, error, run, clearError } = useAction();
   if (!data) return <LoadStatus error={loadError} reload={reload} />;
   const times = data.filter((time) => !personId || time.provider_ids.includes(personId));
@@ -71,6 +73,12 @@ function Times({ vendor, service, providers, date, personId, onBooked }: Props &
     clearError();
     setChosen(starts_at);
   }
+
+  const findNextDay = () => void run(async () => {
+    const next = await bookingsApi.nextFreeDay(vendor.id, service.id, date, personId);
+    if (next.date) onDate(next.date);
+    else setIsLast(true);
+  });
 
   async function book() {
     const done = await run(async () => onBooked(await bookingsApi.create({
@@ -85,7 +93,7 @@ function Times({ vendor, service, providers, date, personId, onBooked }: Props &
   return (
     <>
       <ErrorMessage error={error} />
-      {times.length === 0 && <p role="status">No free times on this day. Please try another one.</p>}
+      {times.length === 0 && <p role="status">No free times on this day.</p>}
       <div className="times" role="group" aria-label="Free times">
         {times.map(({ starts_at }) => (
           <button key={starts_at} className={starts_at === chosen ? undefined : "secondary"}
@@ -112,6 +120,13 @@ function Times({ vendor, service, providers, date, personId, onBooked }: Props &
           )}
         </div>
       )}
+      {isLast
+        ? <p role="status">There are no free times on later days, up to {MAX_DAYS_AHEAD} days from today.</p>
+        : (
+          <div className="actions">
+            <button className="secondary" disabled={pending} onClick={findNextDay}>Next free day</button>
+          </div>
+        )}
     </>
   );
 }
