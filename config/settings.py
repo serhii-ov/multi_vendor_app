@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.postgres",
 
     "rest_framework",
     "rest_framework_simplejwt",
@@ -55,6 +56,7 @@ INSTALLED_APPS = [
     "users.apps.UsersConfig",
     "vendors.apps.VendorsConfig",
     "services.apps.ServicesConfig",
+    "bookings.apps.BookingsConfig",
     "audit.apps.AuditConfig",
 ]
 
@@ -154,6 +156,7 @@ REST_FRAMEWORK = {
         "company_verification": os.getenv("THROTTLE_COMPANY_VERIFICATION", "10/hour"),
         "ownership_transfer": os.getenv("THROTTLE_OWNERSHIP_TRANSFER", "5/hour"),
         "staff_invitation": os.getenv("THROTTLE_STAFF_INVITATION", "30/hour"),
+        "booking": os.getenv("THROTTLE_BOOKING", "20/hour"),
     },
 }
 
@@ -189,8 +192,12 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "Booking Marketplace API",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
-    # Another "role" field offers only some of these choices, so this one needs a name.
-    "ENUM_NAME_OVERRIDES": {"MemberRoleEnum": "vendors.models.VendorMember.Role"},
+    # Other "role" and "status" fields offer different choices, so these need names.
+    "ENUM_NAME_OVERRIDES": {
+        "MemberRoleEnum": "vendors.models.VendorMember.Role",
+        "BookingStatusEnum": "bookings.models.Booking.Status",
+        "CompanyStatusEnum": "vendors.models.VendorVerification.Status",
+    },
     "SWAGGER_UI_DIST": "SIDECAR",
     "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
     "REDOC_DIST": "SIDECAR",

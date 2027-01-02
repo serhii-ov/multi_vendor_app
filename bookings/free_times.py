@@ -1,5 +1,5 @@
 """
-When a service can be booked: working hours minus time off minus times that have passed.
+When a service can be booked: working hours minus time off, bookings and times that have passed.
 
 Everything is calculated in UTC and only the week is read on the clocks of the business,
 so days when the clocks change work too.
@@ -11,20 +11,17 @@ from zoneinfo import ZoneInfo
 from django.db.models import Prefetch
 from django.utils import timezone
 
+from services.models import Service
+from services.public import bookable_members
 from vendors.models import MIDNIGHT, TimeOff, VendorMember, WorkingHours
 
-from .models import Service
+from .models import Booking
 
 STEP = timedelta(minutes=15)  # a service can start at every quarter of an hour
 MAX_DAYS_AHEAD = 90  # also in frontend/src/pages/FreeTimes.tsx
 DAY = timedelta(days=1)
 
 Span = tuple[datetime, datetime]
-
-
-def bookable_members():
-    """Suspended people and blocked accounts cannot be booked."""
-    return VendorMember.objects.filter(suspended_at=None, user__is_active=True)
 
 
 def today_in(zone: str) -> date:
@@ -53,18 +50,33 @@ def free_times(service: Service, day: date) -> list[dict]:
     return [{"starts_at": start, "provider_ids": found[start]} for start in sorted(found)]
 
 
+def works_at(member: VendorMember, start: datetime, end: datetime, zone: str) -> bool:
+    """Whether the hours and time off of `member` allow work from `start` to `end`."""
+    day = start.astimezone(ZoneInfo(zone)).date()
+    free = _subtract(_working_spans(member, day, zone), _time_off_spans(member))
+    return any(free_start <= start and end <= free_end for free_start, free_end in free)
+
+
 def _providers(service: Service, day: date, start: datetime, end: datetime):
-    """With only the hours and time off that matter between `start` and `end`."""
+    """With only the hours, time off and bookings that matter between `start` and `end`."""
     weekdays = [day.weekday(), (day + DAY).weekday()]
-    return bookable_members().filter(services=service).prefetch_related(
+    return bookable_members().filter(services=service).select_related("user").prefetch_related(
         Prefetch("working_hours", queryset=WorkingHours.objects.filter(weekday__in=weekdays)),
         Prefetch("time_off", queryset=TimeOff.objects.filter(starts_at__lt=end, ends_at__gt=start)),
+        # Of the person, so those in other businesses count too
+        Prefetch("user__provided_bookings", queryset=Booking.objects.filter(
+            starts_at__lt=end, ends_at__gt=start).exclude(status=Booking.Status.CANCELLED)),
     )
 
 
-def _busy_spans(member: VendorMember) -> list[Span]:
-    """When the member cannot work, sorted. Bookings belong here too, once they exist."""
+def _time_off_spans(member: VendorMember) -> list[Span]:
     return sorted((off.starts_at, off.ends_at) for off in member.time_off.all())
+
+
+def _busy_spans(member: VendorMember) -> list[Span]:
+    """When the member cannot be booked, sorted."""
+    booked = ((b.starts_at, b.ends_at) for b in member.user.provided_bookings.all())
+    return sorted([*_time_off_spans(member), *booked])
 
 
 def _working_spans(member: VendorMember, day: date, zone: str) -> list[Span]:

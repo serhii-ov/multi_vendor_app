@@ -26,6 +26,11 @@ function Business({ vendorId }: { vendorId: string }) {
           <VendorForm vendor={me.vendor}
             onSave={async (input) => setData(await vendorsApi.update(vendorId, input))} />
         ) : <Details vendor={me.vendor} />}
+        <div className="actions">
+          <Link className="button" to={`/businesses/${vendorId}/bookings`}>
+            {isManager ? "Bookings" : "Bookings with me"}
+          </Link>
+        </div>
         <p>
           <Link to={`/b/${vendorId}`}>Public page</Link>{" "}
           <span className="muted">

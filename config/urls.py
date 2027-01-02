@@ -6,7 +6,8 @@ from drf_spectacular.views import (
     SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView,
     )
 
-from services.public import FreeTimesView, PublicVendorView
+from bookings import views as bookings
+from services.public import PublicVendorView
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -31,7 +32,20 @@ urlpatterns = [
     path("api/v1/public/vendors/<uuid:vendor_id>/", PublicVendorView.as_view(), name="public-vendor"),
     path(
         "api/v1/public/vendors/<uuid:vendor_id>/services/<uuid:service_id>/free-times/",
-        FreeTimesView.as_view(), name="free-times",
+        bookings.FreeTimesView.as_view(), name="free-times",
+    ),
+    path("api/v1/bookings/", bookings.MyBookingListView.as_view(), name="my-bookings"),
+    path(
+        "api/v1/bookings/<uuid:booking_id>/cancel/",
+        bookings.CancelMyBookingView.as_view(), name="my-booking-cancel",
+    ),
+    path(
+        "api/v1/vendors/<uuid:vendor_id>/bookings/",
+        bookings.VendorBookingListView.as_view(), name="vendor-bookings",
+    ),
+    path(
+        "api/v1/vendors/<uuid:vendor_id>/bookings/<uuid:booking_id>/status/",
+        bookings.VendorBookingStatusView.as_view(), name="vendor-booking-status",
     ),
         
 ]

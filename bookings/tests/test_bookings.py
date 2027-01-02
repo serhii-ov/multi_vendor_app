@@ -1,0 +1,362 @@
+from datetime import datetime, timedelta, timezone as dt_timezone
+from threading import Barrier, Thread
+
+from django.db import IntegrityError, connection, transaction
+from django.test import TransactionTestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from bookings.models import Booking
+from bookings.services import create_booking
+from services.models import Service
+from users.services import delete_account, export_account
+from vendors.models import TimeOff, Vendor, VendorMember
+from vendors.services import VendorError, apply_retention_rules, close_vendor, update_vendor
+from vendors.tests.test_vendors import make_user
+
+from .test_free_times import KYIV, MONDAY, FreeTimesTestCase
+
+
+class BookingTestCase(FreeTimesTestCase):
+    """The stranger is the customer. The staff member works on Mondays, 09:00-12:00."""
+
+    def setUp(self):
+        super().setUp()
+        self.customer = self.stranger
+        self.customer.phone_number = "+380507770001"
+        self.customer.save()
+        self.work(0, "09:00", "12:00")
+
+    def book(self, clock="10:00", user=None, service=None, day=MONDAY, **data):
+        self.client.force_authenticate(user or self.customer)
+        starts_at = datetime.fromisoformat(f"{day}T{clock}").replace(tzinfo=KYIV)
+        return self.client.post(reverse("my-bookings"), {
+            "service_id": (service or self.service).pk, "starts_at": starts_at.isoformat(), **data,
+        }, format="json")
+
+    def booked(self, *args, **kwargs) -> Booking:
+        res = self.book(*args, **kwargs)
+        self.assertEqual(res.status_code, 201, res.data)
+        return Booking.objects.get(pk=res.data["id"])
+
+    def mine(self, user=None, when="upcoming"):
+        self.client.force_authenticate(user or self.customer)
+        return self.client.get(reverse("my-bookings"), {"when": when}).data["results"]
+
+    def cancel(self, booking, user=None):
+        self.client.force_authenticate(user or self.customer)
+        return self.client.post(reverse("my-booking-cancel", args=[booking.pk]))
+
+    def listed(self, user, when="upcoming"):
+        self.client.force_authenticate(user)
+        return self.client.get(reverse("vendor-bookings", args=[self.vendor.pk]), {"when": when})
+
+    def set_status(self, booking, status, user=None, vendor=None):
+        self.client.force_authenticate(user or self.owner)
+        url = reverse("vendor-booking-status", args=[(vendor or self.vendor).pk, booking.pk])
+        return self.client.put(url, {"status": status}, format="json")
+
+    def assertRefused(self, res, code):
+        self.assertEqual((res.status_code, res.data.get("code")), (409, code), res.data)
+
+
+class CreateTests(BookingTestCase):
+    def test_book(self):
+        res = self.book(provider_id=self.staff_member.pk, price="1.00")
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(
+            (res.data["status"], res.data["provider_name"], res.data["vendor"]["name"], res.data["starts_at"],
+             res.data["ends_at"]),
+            ("confirmed", "Staff Doe", "Salon", "2027-01-04T08:00:00Z", "2027-01-04T09:00:00Z"))
+        self.assertNotIn(self.staff.email, str(res.data))
+        self.assertEqual([b["id"] for b in self.mine()], [res.data["id"]])
+
+    def test_booked_time_is_not_free(self):
+        self.booked("10:00")
+        self.assertEqual(self.times(), ["09:00", "11:00"])
+        for clock in ("10:00", "10:15", "09:15", "10:45"):
+            self.assertRefused(self.book(clock), "not_free")
+        self.booked("09:00")
+        self.booked("11:00")
+        self.assertEqual(self.times(), [])
+
+    def test_only_offered_times(self):
+        for clock, day in [("08:00", MONDAY), ("11:15", MONDAY), ("09:07", MONDAY), ("10:00", "2027-01-05"),
+                           ("10:00", "2026-12-28"), ("10:00", "2027-06-07"), ("10:00", "0001-01-01"),
+                           ("10:00", "9999-12-31")]:
+            with self.subTest(clock=clock, day=day):
+                self.assertRefused(self.book(clock, day=day), "not_free")
+        self.off("2027-01-04T10:00", "2027-01-04T11:00")
+        self.assertRefused(self.book(), "not_free")
+        self.assertFalse(Booking.objects.exists())
+
+    def test_one_calendar_in_all_businesses(self):
+        other = Vendor.objects.create(name="Other", timezone="Europe/Kyiv", currency="USD")
+        member = VendorMember.objects.create(vendor=other, user=self.staff)
+        self.work(0, "09:00", "12:00", member)
+        service = Service.objects.create(vendor=other, name="X", price=1, duration_minutes=60)
+        service.providers.add(member)
+        self.booked(service=service)
+        self.assertEqual(self.times(), ["09:00", "11:00"])
+        self.assertRefused(self.book(), "not_free")
+
+    def test_who_provides_it(self):
+        self.service.providers.add(self.owner_member)
+        self.work(0, "09:00", "12:00", self.owner_member)
+        first = self.booked(provider_id=self.staff_member.pk)
+        self.assertEqual(first.provider, self.staff)
+        self.assertRefused(self.book(provider_id=self.staff_member.pk), "not_free")
+        self.assertRefused(self.book(provider_id=self.admin_member.pk), "not_free")
+        self.assertEqual(self.booked().provider, self.owner)  # the only one free
+        self.assertRefused(self.book(), "not_free")
+        Booking.objects.filter(provider=self.owner).delete()
+        self.assertEqual(self.booked("09:00").provider, self.owner)  # has fewer bookings
+
+    def test_keeps_what_was_agreed(self):
+        booking = self.booked()
+        Service.objects.filter(pk=self.service.pk).update(
+            name="New", price=99, duration_minutes=10, is_hidden=True)
+        shown = self.mine()[0]
+        self.assertEqual((shown["service_name"], shown["price"], shown["ends_at"]),
+                         ("Cut", "1.00", "2027-01-04T09:00:00Z"))
+        self.assertEqual(booking.currency, "UAH")
+        self.assertEqual(self.book("09:00").status_code, 404)  # hidden
+
+    def test_changed_price(self):
+        self.assertRefused(self.book(price="0.50"), "price_changed")
+
+    def test_access_and_input(self):
+        self.client.force_authenticate(None)
+        for method in ("get", "post"):
+            self.assertEqual(getattr(self.client, method)(reverse("my-bookings")).status_code, 401)
+        self.client.force_authenticate(self.customer)
+        res = self.client.post(reverse("my-bookings"), {}, format="json")
+        self.assertEqual((res.status_code, set(res.data)), (400, {"service_id", "starts_at"}))
+        close_vendor(self.vendor)
+        self.assertEqual(self.book().status_code, 404)
+
+    def test_service_hidden_while_booking(self):
+        Service.objects.filter(pk=self.service.pk).update(is_hidden=True)
+        with self.assertRaises(VendorError) as caught:
+            create_booking(self.customer, self.service, datetime(2027, 1, 4, 10, tzinfo=KYIV))
+        self.assertEqual(caught.exception.code, "not_bookable")
+
+    def test_database_prevents_double_bookings(self):
+        booking = self.booked()
+        booking.pk = None
+        booking.customer = self.owner
+        booking._state.adding = True
+        booking.starts_at += timedelta(minutes=30)
+        booking.ends_at += timedelta(minutes=30)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            booking.save()
+        booking.starts_at += timedelta(minutes=30)
+        booking.ends_at += timedelta(minutes=30)
+        booking.save()  # begins when the first one ends
+
+
+class CancelTests(BookingTestCase):
+    def test_customer(self):
+        booking = self.booked()
+        self.assertEqual(self.cancel(booking, self.owner).status_code, 404)
+        res = self.cancel(booking)
+        self.assertEqual((res.data["status"], res.data["cancelled_by"]), ("cancelled", "customer"))
+        self.assertRefused(self.cancel(booking), "not_confirmed")
+        self.assertEqual((len(self.mine()), len(self.mine(when="past"))), (0, 1))
+        self.booked()  # the time is free again
+
+    def test_not_after_it_began(self):
+        booking = self.booked()
+        self.set_now("2027-01-04T10:00")
+        self.assertRefused(self.cancel(booking), "already_begun")
+
+    def test_business(self):
+        booking = self.booked()
+        self.assertRefused(self.set_status(booking, "completed"), "not_begun")
+        res = self.set_status(booking, "cancelled", self.admin)
+        self.assertEqual((res.data["status"], res.data["cancelled_by"]), ("cancelled", "business"))
+        event = self.call(self.owner, "get", "history", self.vendor.pk).data["results"][0]
+        self.assertEqual((event["action"], event["actor_name"], event["target_name"]),
+                         ("booking.cancelled", "Admin Doe", "Stranger Doe"))
+
+    def test_completed_and_no_show(self):
+        came, missed = self.booked("09:00"), self.booked("10:00")
+        self.set_now("2027-01-04T13:00")
+        self.assertEqual(self.set_status(came, "completed").data["status"], "completed")
+        self.assertEqual(self.set_status(missed, "no_show", self.staff).data["status"], "no_show")
+        self.assertRefused(self.set_status(came, "cancelled"), "not_confirmed")
+        self.assertEqual(self.set_status(came, "confirmed").status_code, 400)
+        self.assertEqual([b["status"] for b in self.mine(when="past")], ["no_show", "completed"])
+
+
+class BusinessListTests(BookingTestCase):
+    def test_who_sees_what(self):
+        self.service.providers.add(self.owner_member)
+        self.work(0, "09:00", "12:00", self.owner_member)
+        staffs = self.booked("09:00", provider_id=self.staff_member.pk)
+        owners = self.booked("10:00", provider_id=self.owner_member.pk)
+        ids = lambda user: [b["id"] for b in self.listed(user).data["results"]]
+        self.assertEqual(ids(self.owner), [str(staffs.pk), str(owners.pk)])
+        self.assertEqual(ids(self.admin), ids(self.owner))
+        self.assertEqual(ids(self.staff), [str(staffs.pk)])
+        self.assertEqual(self.listed(self.customer).status_code, 404)
+        self.assertEqual(self.set_status(owners, "cancelled", self.staff).status_code, 404)
+        self.assertEqual(self.set_status(owners, "cancelled", self.customer).status_code, 404)
+        other = Vendor.objects.create(name="Other", timezone="UTC", currency="USD")
+        VendorMember.objects.create(vendor=other, user=self.customer, role="owner")
+        self.assertEqual(self.set_status(owners, "cancelled", self.customer, other).status_code, 404)
+
+    def test_customer_contacts(self):
+        self.booked()
+        shown = self.listed(self.owner)
+        self.assertEqual(shown.data["results"][0]["customer_phone"], "+380507770001")
+        self.assertNotIn(self.customer.email, shown.content.decode())
+        self.set_now("2027-01-04T12:00")
+        self.assertIsNone(self.listed(self.owner, "past").data["results"][0]["customer_phone"])
+
+    def test_affected_by_time_off_or_new_hours(self):
+        booking = self.booked()
+        flag = lambda: self.listed(self.owner).data["results"][0]["outside_work_time"]
+        self.assertFalse(flag())
+        self.off("2027-01-04T10:30", "2027-01-04T10:45")
+        self.assertTrue(flag())
+        TimeOff.objects.all().delete()
+        self.staff_member.working_hours.all().delete()
+        self.assertTrue(flag())
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, "confirmed")
+
+    def test_does_not_query_per_booking(self):
+        def queries():
+            self.client.force_authenticate(self.owner)
+            # membership, count, bookings, members, hours, time off
+            with self.assertNumQueries(6):
+                self.client.get(reverse("vendor-bookings", args=[self.vendor.pk]))
+        for clock in ("09:00", "10:00", "11:00"):
+            self.booked(clock)
+            queries()
+
+
+class LeavingTests(BookingTestCase):
+    def test_member_with_bookings_cannot_leave_or_be_suspended(self):
+        booking = self.booked()
+        self.assertRefused(self.member_call(self.owner, "post", "member-suspend", self.staff_member), "has_bookings")
+        for user in (self.owner, self.staff):
+            self.assertRefused(self.member_call(user, "delete", "member", self.staff_member), "has_bookings")
+        self.set_status(booking, "cancelled", self.staff)
+        self.assertEqual(self.member_call(self.staff, "delete", "member", self.staff_member).status_code, 204)
+        self.assertEqual(self.listed(self.owner, "past").data["results"][0]["provider_name"], "Staff Doe")
+
+    def test_closing_cancels_future_bookings(self):
+        self.booked()
+        vendor = Vendor.objects.get(pk=self.vendor.pk)
+        vendor.is_active = False
+        update_vendor(vendor, {})  # as in the admin site
+        past = self.mine(when="past")[0]
+        self.assertEqual((past["status"], past["cancelled_by"], past["vendor"]["is_active"]),
+                         ("cancelled", "business", False))
+
+    def test_deleting_accounts(self):
+        done = self.booked("09:00")
+        self.set_now("2027-01-04T10:30")
+        self.set_status(done, "completed")
+        future = self.booked("11:00")
+        delete_account(self.customer)
+        future.refresh_from_db()
+        done.refresh_from_db()
+        self.assertEqual((future.status, future.cancelled_by, done.status), ("cancelled", "customer", "completed"))
+        shown = self.listed(self.owner, "past")
+        self.assertEqual({(b["customer_name"], b["customer_phone"]) for b in shown.data["results"]},
+                         {("Deleted user", None)})
+
+        other = make_user("other")
+        booking = self.booked("11:00", user=other)
+        delete_account(self.staff)
+        booking.refresh_from_db()
+        self.assertEqual((booking.status, booking.cancelled_by), ("cancelled", "business"))
+
+    def test_owner_deletes_account(self):
+        booking = self.booked()
+        delete_account(self.owner)
+        booking.refresh_from_db()
+        self.assertEqual(booking.cancelled_by, "business")
+
+    def test_exports_and_erased_business(self):
+        self.booked()
+        res = self.call(self.owner, "post", "export", self.vendor.pk)
+        self.assertEqual([(b["customer"], b["provider"]) for b in res.data["bookings"]],
+                         [("Stranger Doe", "Staff Doe")])
+        self.assertNotIn(self.customer.email, res.content.decode())
+        self.assertEqual(export_account(self.customer)["bookings"][0]["business"], "Salon")
+        provided = export_account(self.staff)["bookings_as_provider"]
+        self.assertEqual(len(provided), 1)
+        self.assertNotIn("Stranger", str(provided))
+
+        close_vendor(self.vendor)
+        Vendor.objects.update(closed_at=timezone.now() - timedelta(days=366))
+        apply_retention_rules()
+        self.assertEqual(self.mine(when="past")[0]["vendor"]["name"], "Closed business")
+
+
+class SimultaneousTests(TransactionTestCase):
+    """With real parallel transactions, so nothing here runs inside one."""
+
+    def setUp(self):
+        self.vendor = Vendor.objects.create(name="Salon", timezone="Europe/Kyiv", currency="UAH")
+        self.staff = make_user("staff")
+        self.customers = [make_user(f"customer{n}") for n in range(4)]
+        self.day = timezone.now().astimezone(KYIV).date() + timedelta(days=7)
+        self.service = self.make_service(self.vendor)
+
+    def make_service(self, vendor):
+        member, _ = VendorMember.objects.get_or_create(vendor=vendor, user=self.staff)
+        member.working_hours.create(weekday=self.day.weekday(), start_time="09:00", end_time="12:00")
+        service = Service.objects.create(vendor=vendor, name="Cut", price=1, duration_minutes=60)
+        service.providers.add(member)
+        return service
+
+    def race(self, *bookings):
+        """Runs create_booking() for all (customer, service, hour) at the same moment."""
+        barrier, results = Barrier(len(bookings)), []
+
+        def run(customer, service, clock):
+            starts_at = datetime.combine(self.day, datetime.min.time(), KYIV) + clock
+            try:
+                barrier.wait(timeout=10)
+                create_booking(customer, service, starts_at.astimezone(dt_timezone.utc))
+                results.append("booked")
+            except VendorError as exc:
+                results.append(exc.code)
+            except Exception as exc:
+                results.append(repr(exc))
+            finally:
+                connection.close()
+
+        threads = [Thread(target=run, args=booking) for booking in bookings]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=20)
+        return sorted(results)
+
+    def test_same_time(self):
+        results = self.race(*[(c, self.service, timedelta(hours=10)) for c in self.customers])
+        self.assertEqual(results, ["booked", "not_free", "not_free", "not_free"])
+        self.assertEqual(Booking.objects.count(), 1)
+
+    def test_overlapping_times(self):
+        results = self.race(*[
+            (c, self.service, timedelta(hours=9, minutes=45 + 15 * n)) for n, c in enumerate(self.customers)])
+        self.assertEqual(results.count("booked"), 1, results)
+        self.assertEqual(results.count("not_free"), 3, results)
+
+    def test_same_person_in_two_businesses(self):
+        other = self.make_service(Vendor.objects.create(name="Other", timezone="Europe/Kyiv", currency="USD"))
+        results = self.race(*[
+            (c, service, timedelta(hours=10))
+            for c, service in zip(self.customers, [self.service, other] * 2)])
+        self.assertEqual(results, ["booked", "not_free", "not_free", "not_free"])
+
+    def test_different_times(self):
+        results = self.race(*[(c, self.service, timedelta(hours=9 + n)) for n, c in enumerate(self.customers[:3])])
+        self.assertEqual(results, ["booked"] * 3)

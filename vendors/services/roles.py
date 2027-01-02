@@ -12,6 +12,7 @@ from rest_framework import status
 
 from audit.services import Action, record
 from vendors.models import Vendor, VendorMember
+from vendors.signals import member_leaving
 
 from .exceptions import VendorError
 from .work_time import notify_member_with_conflict
@@ -65,6 +66,7 @@ def suspend_member(member: VendorMember, actor=None) -> VendorMember:
     with transaction.atomic():
         member = _lock_not_owner(member)
         if not member.is_suspended:
+            member_leaving.send(sender=VendorMember, member=member)
             record(Action.MEMBER_SUSPENDED, vendor=member.vendor, actor=actor, target=member.user)
             member.suspended_at = timezone.now()
             member.save(update_fields=["suspended_at"])

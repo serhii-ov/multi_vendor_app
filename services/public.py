@@ -5,11 +5,8 @@ The serializers list every field on purpose and share nothing with those of the 
 so a field added for the team does not become public by accident.
 """
 
-from datetime import timedelta
-
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
-from django.utils.translation import gettext as _
 from drf_spectacular.utils import extend_schema, extend_schema_field
 from rest_framework import permissions, serializers
 from rest_framework.response import Response
@@ -17,7 +14,6 @@ from rest_framework.views import APIView
 
 from vendors.models import Vendor, VendorMember
 
-from .free_times import MAX_DAYS_AHEAD, bookable_members, free_times, today_in
 from .models import Service
 
 
@@ -60,6 +56,11 @@ class PublicVendorSerializer(serializers.ModelSerializer):
         return PublicStaffSerializer(staff, many=True).data
 
 
+def bookable_members():
+    """Suspended people and blocked accounts cannot be booked."""
+    return VendorMember.objects.filter(suspended_at=None, user__is_active=True)
+
+
 def public_vendors():
     """Open businesses, with visible services and the people who can be booked."""
     visible = Service.objects.filter(is_hidden=False).prefetch_related(
@@ -67,17 +68,6 @@ def public_vendors():
     )
     return Vendor.objects.filter(is_active=True).select_related("verification").prefetch_related(
         Prefetch("services", queryset=visible, to_attr="public_services")
-    )
-
-
-class DayQuerySerializer(serializers.Serializer):
-    date = serializers.DateField(help_text="A day in the time zone of the business.")
-
-
-class FreeTimeSerializer(serializers.Serializer):
-    starts_at = serializers.DateTimeField()
-    provider_ids = serializers.ListField(
-        child=serializers.UUIDField(), help_text="Who is free then, of those who provide the service.",
     )
 
 
@@ -92,21 +82,3 @@ class PublicVendorView(PublicAPIView):
     def get(self, request, vendor_id):
         """The public page of a business. No login needed; a closed business has none."""
         return Response(PublicVendorSerializer(get_object_or_404(public_vendors(), pk=vendor_id)).data)
-
-
-class FreeTimesView(PublicAPIView):
-    @extend_schema(parameters=[DayQuerySerializer], responses=FreeTimeSerializer(many=True))
-    def get(self, request, vendor_id, service_id):
-        """Times on one day when the service can be booked. Does not say why others are not free."""
-        service = get_object_or_404(
-            Service.objects.select_related("vendor"),
-            pk=service_id, vendor=vendor_id, vendor__is_active=True, is_hidden=False,
-        )
-        query = DayQuerySerializer(data=request.query_params)
-        query.is_valid(raise_exception=True)
-        day = query.validated_data["date"]
-        if day > today_in(service.vendor.timezone) + timedelta(days=MAX_DAYS_AHEAD):
-            raise serializers.ValidationError(
-                {"date": _("Choose a day within the next %(days)s days.") % {"days": MAX_DAYS_AHEAD}}
-            )
-        return Response(FreeTimeSerializer(free_times(service, day), many=True).data)

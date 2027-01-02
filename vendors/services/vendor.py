@@ -6,6 +6,7 @@ from rest_framework import status
 
 from audit.services import Action, record
 from vendors.models import Vendor, VendorMember, VendorVerification
+from vendors.signals import vendor_closing
 from .exceptions import VendorError
 from .verification import recheck_renamed
 from .work_time import notify_members_with_conflicts
@@ -65,6 +66,8 @@ def update_vendor(vendor: Vendor, data: dict, actor=None) -> None:
                 Action.VENDOR_REOPENED if vendor.is_active else Action.VENDOR_CLOSED,
                 vendor=vendor, actor=actor,
             )
+            if not vendor.is_active:
+                vendor_closing.send(sender=Vendor, vendor=vendor, actor=actor)
         reopened = vendor.is_active and not old.is_active
         if reopened or vendor.timezone != old.timezone:
             # After the commit; a mail failure is only logged.
@@ -76,6 +79,7 @@ def update_vendor(vendor: Vendor, data: dict, actor=None) -> None:
             )
 
 
+@transaction.atomic
 def close_vendor(vendor: Vendor, actor=None) -> None:
     """Deactivate a business, and drop its team, contact and company details."""
     record(Action.VENDOR_CLOSED, vendor=vendor, actor=actor)
@@ -83,6 +87,7 @@ def close_vendor(vendor: Vendor, actor=None) -> None:
     vendor.email = ""
     vendor.phone_number = ""
     vendor.save()
+    vendor_closing.send(sender=Vendor, vendor=vendor, actor=actor)
     VendorVerification.objects.filter(vendor=vendor).delete()
     vendor.invitations.all().delete()
     vendor.memberships.all().delete()

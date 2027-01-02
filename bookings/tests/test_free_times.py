@@ -9,7 +9,7 @@ from services.models import Service
 from vendors.models import TimeOff, Vendor, WorkingHours
 from vendors.services import close_vendor
 
-from .test_services import ServiceTestCase
+from services.tests.test_services import ServiceTestCase
 
 KYIV = ZoneInfo("Europe/Kyiv")
 MONDAY = "2027-01-04"
@@ -25,7 +25,7 @@ class FreeTimesTestCase(ServiceTestCase):
 
     def set_now(self, local):
         now = datetime.fromisoformat(local).replace(tzinfo=KYIV)
-        patcher = patch("services.free_times.timezone.now", return_value=now)
+        patcher = patch("django.utils.timezone.now", return_value=now)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -183,5 +183,5 @@ class AccessTests(FreeTimesTestCase):
         self.service.providers.set([self.staff_member, self.owner_member, self.admin_member])
         for member in self.service.providers.all():
             self.work(0, "09:00", "18:00", member)
-        with self.assertNumQueries(4):  # service, people, hours, time off
+        with self.assertNumQueries(5):  # service, people, hours, time off, bookings
             self.client.get(url, {"date": MONDAY})

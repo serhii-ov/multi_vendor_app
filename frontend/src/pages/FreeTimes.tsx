@@ -1,22 +1,40 @@
 import { useState } from "react";
-import { addDays, formatTimeInZone, todayInZone } from "../time";
-import { Field, LoadStatus, SelectField, useLoad } from "../ui";
-import { vendorsApi, type PublicVendor } from "../vendorsApi";
+import { Link, useLocation } from "react-router";
+import { useAuth } from "../auth";
+import { bookingsApi, type MyBooking } from "../bookingsApi";
+import { formatPrice } from "../format";
+import { addDays, formatInZone, formatTimeInZone, todayInZone } from "../time";
+import { ErrorMessage, Field, LoadStatus, SelectField, useAction, useLoad } from "../ui";
+import type { PublicVendor } from "../vendorsApi";
 
-const MAX_DAYS_AHEAD = 90; // as in services/free_times.py
+const MAX_DAYS_AHEAD = 90; // as in bookings/free_times.py
 
-/** The customer picks a person, or anyone, and a day, and sees when the service can start. */
-export function FreeTimes({ vendor, serviceId, providers }: {
+interface Props {
   vendor: PublicVendor;
-  serviceId: string;
+  service: PublicVendor["services"][number];
   providers: PublicVendor["staff"];
-}) {
+}
+
+/** The customer picks a person, or anyone, and a day, then books one of the free times. */
+export function FreeTimes({ vendor, service, providers }: Props) {
   const today = todayInZone(vendor.timezone);
   const lastDay = addDays(today, MAX_DAYS_AHEAD);
   const [personId, setPersonId] = useState(""); // "": anyone
   const [date, setDate] = useState(today);
+  const [booked, setBooked] = useState<MyBooking | null>(null);
   const inRange = date >= today && date <= lastDay; // also false for "", a date not fully typed
 
+  if (booked) {
+    return (
+      <div className="message" role="status">
+        <p>
+          <strong>Booked:</strong> {booked.service_name} with {booked.provider_name}
+          , {formatInZone(booked.starts_at, vendor.timezone)} ({vendor.timezone}).
+        </p>
+        <p><Link to="/bookings">My bookings</Link></p>
+      </div>
+    );
+  }
   return (
     <div className="free-times">
       <div className="row">
@@ -27,30 +45,73 @@ export function FreeTimes({ vendor, serviceId, providers }: {
           error={date && !inRange ? `Choose a day within the next ${MAX_DAYS_AHEAD} days.` : undefined} />
       </div>
       {inRange && (
-        <Times key={date} vendorId={vendor.id} serviceId={serviceId} date={date}
-          personId={personId} timezone={vendor.timezone} />
+        <Times key={`${date} ${personId}`} vendor={vendor} service={service} providers={providers}
+          date={date} personId={personId} onBooked={setBooked} />
       )}
       <p className="muted">Times are in the time zone of the business: {vendor.timezone}.</p>
     </div>
   );
 }
 
-function Times({ vendorId, serviceId, date, personId, timezone }: {
-  vendorId: string;
-  serviceId: string;
+function Times({ vendor, service, providers, date, personId, onBooked }: Props & {
   date: string;
   personId: string;
-  timezone: string;
+  onBooked: (booking: MyBooking) => void;
 }) {
-  const { data, error, reload } = useLoad(() => vendorsApi.freeTimes(vendorId, serviceId, date));
-  if (!data) return <LoadStatus error={error} reload={reload} />;
+  const { user } = useAuth();
+  const location = useLocation();
+  const { data, error: loadError, reload } = useLoad(() => bookingsApi.freeTimes(vendor.id, service.id, date));
+  const [chosen, setChosen] = useState("");
+  const { pending, error, run, clearError } = useAction();
+  if (!data) return <LoadStatus error={loadError} reload={reload} />;
   const times = data.filter((time) => !personId || time.provider_ids.includes(personId));
-  if (times.length === 0) return <p role="status">No free times on this day. Please try another one.</p>;
+  const person = providers.find(({ id }) => id === personId)?.full_name ?? "anyone who is free";
+
+  function choose(starts_at: string) {
+    clearError();
+    setChosen(starts_at);
+  }
+
+  async function book() {
+    const done = await run(async () => onBooked(await bookingsApi.create({
+      service_id: service.id, starts_at: chosen, provider_id: personId || null, price: service.price,
+    })));
+    if (!done) {
+      setChosen("");
+      reload(); // somebody may have been faster
+    }
+  }
+
   return (
-    <ul className="times" aria-label="Free times">
-      {times.map(({ starts_at }) => (
-        <li key={starts_at}><time dateTime={starts_at}>{formatTimeInZone(starts_at, timezone)}</time></li>
-      ))}
-    </ul>
+    <>
+      <ErrorMessage error={error} />
+      {times.length === 0 && <p role="status">No free times on this day. Please try another one.</p>}
+      <div className="times" role="group" aria-label="Free times">
+        {times.map(({ starts_at }) => (
+          <button key={starts_at} className={starts_at === chosen ? undefined : "secondary"}
+            aria-pressed={starts_at === chosen} disabled={pending} onClick={() => choose(starts_at)}>
+            {formatTimeInZone(starts_at, vendor.timezone)}
+          </button>
+        ))}
+      </div>
+      {chosen && (
+        <div className="message free-times">
+          <p>
+            {service.name} with {person}, {formatInZone(chosen, vendor.timezone)}
+            {" · "}{formatPrice(service.price, vendor.currency)}, paid at the business.
+          </p>
+          {user ? (
+            <>
+              <p className="muted">{vendor.name} will see your name and phone number.</p>
+              <div className="actions">
+                <button disabled={pending} onClick={() => void book()}>{pending ? "Booking…" : "Book"}</button>
+              </div>
+            </>
+          ) : (
+            <p><Link to="/login" state={{ from: location.pathname }}>Log in</Link> to book. You will come back to this page.</p>
+          )}
+        </div>
+      )}
+    </>
   );
 }

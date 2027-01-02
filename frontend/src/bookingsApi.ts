@@ -1,0 +1,59 @@
+/** Typed calls of the bookings/ app. Types match bookings/serializers.py. */
+import { send, sendAuthed, type Page } from "./api";
+import type { Vendor } from "./vendorsApi";
+
+export type BookingStatus = "confirmed" | "completed" | "cancelled" | "no_show";
+export type When = "upcoming" | "past"; // past ones include cancelled ones
+
+/** A moment when a service can start, and who is free then. */
+export interface FreeTime {
+  starts_at: string; // ISO 8601 in UTC
+  provider_ids: string[];
+}
+
+interface Booking {
+  id: string;
+  service_name: string; // this and the price are as they were when it was booked
+  starts_at: string;
+  ends_at: string;
+  price: string;
+  currency: string;
+  status: BookingStatus;
+  cancelled_by: "" | "customer" | "business";
+  provider_name: string;
+}
+
+export interface MyBooking extends Booking {
+  vendor: Pick<Vendor, "id" | "name" | "email" | "phone_number" | "timezone"> & { is_active: boolean };
+}
+
+export interface VendorBooking extends Booking {
+  customer_name: string;
+  customer_phone: string | null; // hidden once the time is over
+  outside_work_time: boolean; // the person now has time off or other hours
+}
+
+export interface BookingInput {
+  service_id: string;
+  starts_at: string;
+  provider_id: string | null; // null: anyone who is free
+  price: string; // what the customer sees: refused if it has changed
+}
+
+const vendorPath = (vendorId: string) => `/vendors/${encodeURIComponent(vendorId)}/bookings/`;
+
+export const bookingsApi = {
+  /** `date` is a day in the time zone of the business: "2027-01-31". Works without logging in. */
+  freeTimes: (vendorId: string, serviceId: string, date: string) =>
+    send<FreeTime[]>(`/public/vendors/${encodeURIComponent(vendorId)}/services/${serviceId}/free-times/?date=${date}`),
+
+  create: (input: BookingInput) => sendAuthed<MyBooking>("/bookings/", { method: "POST", json: input }),
+  mine: (when: When, page: number) => sendAuthed<Page<MyBooking>>(`/bookings/?when=${when}&page=${page}`),
+  cancel: (id: string) => sendAuthed<MyBooking>(`/bookings/${id}/cancel/`, { method: "POST" }),
+
+  /** Staff get only the bookings with them. */
+  ofVendor: (vendorId: string, when: When, page: number) =>
+    sendAuthed<Page<VendorBooking>>(`${vendorPath(vendorId)}?when=${when}&page=${page}`),
+  setStatus: (vendorId: string, id: string, status: Exclude<BookingStatus, "confirmed">) =>
+    sendAuthed<VendorBooking>(`${vendorPath(vendorId)}${id}/status/`, { method: "PUT", json: { status } }),
+};

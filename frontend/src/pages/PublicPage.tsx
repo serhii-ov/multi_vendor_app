@@ -82,7 +82,7 @@ function ServiceItem({ vendor, service }: { vendor: PublicVendor; service: Publi
           </button>
         </div>
       )}
-      {open && <FreeTimes vendor={vendor} serviceId={service.id} providers={providers} />}
+      {open && <FreeTimes vendor={vendor} service={service} providers={providers} />}
     </li>
   );
 }

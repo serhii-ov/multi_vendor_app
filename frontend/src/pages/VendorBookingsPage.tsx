@@ -1,0 +1,88 @@
+import { Link, useParams } from "react-router";
+import { bookingsApi, type VendorBooking } from "../bookingsApi";
+import { formatPrice } from "../format";
+import { formatInZone, formatTimeInZone } from "../time";
+import { ErrorMessage, LoadStatus, useAction, useLoad } from "../ui";
+import { vendorsApi, type Membership } from "../vendorsApi";
+import { BookingList, StatusBadge } from "./BookingList";
+
+/** Bookings of a business. Staff see only those with them. */
+export function VendorBookingsPage() {
+  const { vendorId = "" } = useParams();
+  return <VendorBookings key={vendorId} vendorId={vendorId} />;
+}
+
+function VendorBookings({ vendorId }: { vendorId: string }) {
+  const { data: me, error, reload } = useLoad(() => vendorsApi.detail(vendorId));
+  if (!me) return <section className="card"><LoadStatus error={error} reload={reload} /></section>;
+  return (
+    <>
+      <p><Link to={`/businesses/${vendorId}`}>← {me.vendor.name}</Link></p>
+      <section className="card">
+        <h1>{me.role === "staff" ? "Bookings with me" : "Bookings"}</h1>
+        <p className="muted">All times are in the time zone of the business: {me.vendor.timezone}.</p>
+        <BookingList load={(when, page) => bookingsApi.ofVendor(vendorId, when, page)}>
+          {(booking, onChanged) => <Item key={booking.id} me={me} booking={booking} onChanged={onChanged} />}
+        </BookingList>
+      </section>
+    </>
+  );
+}
+
+function Item({ me, booking, onChanged }: {
+  me: Membership;
+  booking: VendorBooking;
+  onChanged: (booking: VendorBooking) => void;
+}) {
+  const { pending, error, run } = useAction();
+  const { id: vendorId, timezone } = me.vendor;
+  const when = formatInZone(booking.starts_at, timezone);
+  const begun = Date.parse(booking.starts_at) <= Date.now();
+
+  function change(status: "cancelled" | "completed" | "no_show", question: string) {
+    if (!window.confirm(`${question} This cannot be undone.`)) return;
+    void run(async () => onChanged(await bookingsApi.setStatus(vendorId, booking.id, status)));
+  }
+
+  return (
+    <li>
+      <div className="item">
+        <div className="grow">
+          <strong>{when}–{formatTimeInZone(booking.ends_at, timezone)}</strong>
+          <p>{booking.service_name} with {booking.provider_name} · {formatPrice(booking.price, booking.currency)}</p>
+          <p>
+            {booking.customer_name}
+            {booking.customer_phone && <> · <a href={`tel:${booking.customer_phone}`}>{booking.customer_phone}</a></>}
+          </p>
+        </div>
+        <StatusBadge booking={booking} />
+      </div>
+      {booking.outside_work_time && (
+        <p className="message error">
+          {booking.provider_name} has time off or other working hours then. Call the customer or cancel the booking.
+        </p>
+      )}
+      {booking.status === "confirmed" && (
+        <div className="actions">
+          {begun && (
+            <>
+              <button className="secondary" disabled={pending}
+                onClick={() => change("completed", `Did ${booking.customer_name} come on ${when}?`)}>
+                Completed
+              </button>
+              <button className="secondary" disabled={pending}
+                onClick={() => change("no_show", `Mark that ${booking.customer_name} did not come on ${when}?`)}>
+                Did not come
+              </button>
+            </>
+          )}
+          <button className="secondary" disabled={pending}
+            onClick={() => change("cancelled", `Cancel the booking of ${booking.customer_name} on ${when}? Please tell them yourself.`)}>
+            Cancel booking
+          </button>
+        </div>
+      )}
+      <ErrorMessage error={error} />
+    </li>
+  );
+}

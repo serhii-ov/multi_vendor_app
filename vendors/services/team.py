@@ -11,6 +11,7 @@ from rest_framework import status
 from audit.services import Action, record
 from common.validators import normalize_email
 from vendors.models import StaffInvitation, Vendor, VendorMember
+from vendors.signals import member_leaving
 
 from .exceptions import VendorError
 from .roles import lock_member
@@ -130,6 +131,7 @@ def remove_member(member: VendorMember, actor=None) -> None:
                 _("The owner cannot leave the business. Transfer the ownership first."),
                 "owner_cannot_leave", status.HTTP_409_CONFLICT,
             )
+        member_leaving.send(sender=VendorMember, member=member)
         left = actor is not None and actor.pk == member.user_id
         record(
             Action.MEMBER_LEFT if left else Action.MEMBER_REMOVED,

@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes } from "react-router";
+import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation } from "react-router";
 import { AuthProvider, useAuth } from "./auth";
 import { BusinessesPage } from "./pages/BusinessesPage";
 import { BusinessPage } from "./pages/BusinessPage";
@@ -9,10 +9,12 @@ import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { HistoryPage } from "./pages/HistoryPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MemberPage } from "./pages/MemberPage";
+import { MyBookingsPage } from "./pages/MyBookingsPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { PublicPage } from "./pages/PublicPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
+import { VendorBookingsPage } from "./pages/VendorBookingsPage";
 import "./styles.css";
 
 function Layout() {
@@ -23,6 +25,7 @@ function Layout() {
         <Link to="/" className="brand">Booking Marketplace</Link>
         {user && (
           <nav>
+            <NavLink to="/bookings">My bookings</NavLink>
             <NavLink to="/businesses">Businesses</NavLink>
             <NavLink to="/" end>Profile</NavLink>
             <button className="secondary" onClick={() => logout()}>Log out</button>
@@ -35,7 +38,12 @@ function Layout() {
 }
 
 const UsersOnly = () => (useAuth().user ? <Outlet /> : <Navigate to="/login" replace />);
-const GuestsOnly = () => (useAuth().user ? <Navigate to="/" replace /> : <Outlet />);
+/** After logging in, people return to the page that sent them here, such as that of a business. */
+function GuestsOnly() {
+  const { user } = useAuth();
+  const from = (useLocation().state as { from?: string } | null)?.from;
+  return user ? <Navigate to={from ?? "/"} replace /> : <Outlet />;
+}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -45,8 +53,10 @@ createRoot(document.getElementById("root")!).render(
           <Route element={<Layout />}>
             <Route element={<UsersOnly />}>
               <Route index element={<ProfilePage />} />
+              <Route path="bookings" element={<MyBookingsPage />} />
               <Route path="businesses" element={<BusinessesPage />} />
               <Route path="businesses/:vendorId" element={<BusinessPage />} />
+              <Route path="businesses/:vendorId/bookings" element={<VendorBookingsPage />} />
               <Route path="businesses/:vendorId/history" element={<HistoryPage />} />
               <Route path="businesses/:vendorId/members/:memberId" element={<MemberPage />} />
             </Route>

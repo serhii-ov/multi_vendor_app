@@ -37,6 +37,7 @@ class AuditEvent(models.Model):
         SERVICE_UPDATED = "service.updated"
         SERVICE_HIDDEN = "service.hidden"
         SERVICE_SHOWN = "service.shown"
+        BOOKING_CANCELLED = "booking.cancelled"  # by the business
         # Without a business: only the user sees these
         LOGIN = "account.login"
         LOGOUT_ALL = "account.logout_all"

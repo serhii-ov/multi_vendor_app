@@ -104,5 +104,5 @@ button:disabled { opacity: 0.6; cursor: default; }
 .qr { width: 14rem; max-width: 100%; border-radius: 6px; }
 
 .free-times { display: grid; gap: 1rem; }
-.times { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr)); gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
-.times > li { padding: 0.5rem; text-align: center; border: 1px solid var(--border); border-radius: 6px; }
+.times { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr)); gap: 0.5rem; }
+.times button { padding: 0; }
