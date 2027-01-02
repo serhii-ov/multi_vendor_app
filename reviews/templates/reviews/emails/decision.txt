@@ -1,0 +1,9 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hi {{ first_name }},{% endblocktranslate %}
+
+{% if published %}{% blocktranslate %}We have checked your review of {{ name }}. Everyone can read it now:{% endblocktranslate %}{{ link }}
+{% else %}{% blocktranslate %}We have removed your review of {{ name }}.{% endblocktranslate %}
+
+{% blocktranslate with note=review.note %}Reason: {{ note }}{% endblocktranslate %}
+
+{% translate "If you think this is a mistake, write to us at the address in the terms of service." %}
+{% endif %}{% endautoescape %}

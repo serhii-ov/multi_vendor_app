@@ -1,0 +1,6 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hi {{ first_name }},{% endblocktranslate %}
+
+{% blocktranslate %}We have removed the answer of {{ name }} to a review.{% endblocktranslate %}
+
+{% blocktranslate %}Reason: {{ note }}{% endblocktranslate %}
+{% endautoescape %}

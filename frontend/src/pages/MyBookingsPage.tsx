@@ -1,25 +1,44 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { bookingsApi, type MyBooking } from "../bookingsApi";
 import { formatPrice } from "../format";
+import { reviewsApi, type MyReview as Review } from "../reviewsApi";
 import { formatInZone } from "../time";
-import { ErrorMessage, useAction } from "../ui";
+import { ErrorMessage, LoadStatus, useAction, useLoad } from "../ui";
 import { BookingList, StatusBadge } from "./BookingList";
 import { MoveBooking } from "./MoveBooking";
+import { MyReview } from "./MyReview";
 
 /** What the current user has booked as a customer. */
 export function MyBookingsPage() {
+  const { data, error, setData, reload } = useLoad(reviewsApi.mine);
+  const onReviewed = (bookingId: string, review: Review | null) => setData((all) => all && {
+    ...all, reviews: [...all.reviews.filter((r) => r.booking_id !== bookingId), ...(review ? [review] : [])],
+  });
   return (
     <section className="card">
       <h1>My bookings</h1>
+      {error && <LoadStatus error={error} reload={reload} />}
       <BookingList load={bookingsApi.mine}>
-        {(booking, onChanged) => <Item key={booking.id} booking={booking} onChanged={onChanged} />}
+        {(booking, onChanged) => (
+          <Item key={booking.id} booking={booking} onChanged={onChanged}>
+            {data && (
+              <MyReview bookingId={booking.id} label={`${booking.service_name} at ${booking.vendor.name}`}
+                review={data.reviews.find((r) => r.booking_id === booking.id)} isOpen={data.open.includes(booking.id)}
+                onChanged={(review) => onReviewed(booking.id, review)} />
+            )}
+          </Item>
+        )}
       </BookingList>
     </section>
   );
 }
 
-function Item({ booking, onChanged }: { booking: MyBooking; onChanged: (booking: MyBooking) => void }) {
+function Item({ booking, onChanged, children }: {
+  booking: MyBooking;
+  onChanged: (booking: MyBooking) => void;
+  children: ReactNode;
+}) {
   const { pending, error, run } = useAction();
   const [moving, setMoving] = useState(false);
   const { vendor } = booking;
@@ -61,6 +80,7 @@ function Item({ booking, onChanged }: { booking: MyBooking; onChanged: (booking:
         </div>
       )}
       <ErrorMessage error={error} />
+      {children}
     </li>
   );
 }

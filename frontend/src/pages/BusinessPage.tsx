@@ -30,6 +30,7 @@ function Business({ vendorId }: { vendorId: string }) {
           <Link className="button" to={`/businesses/${vendorId}/bookings`}>
             {isManager ? "Bookings" : "Bookings with me"}
           </Link>
+          {isManager && <Link className="button secondary" to={`/businesses/${vendorId}/reviews`}>Reviews</Link>}
         </div>
         <p>
           <Link to={`/b/${vendorId}`}>Public page</Link>{" "}

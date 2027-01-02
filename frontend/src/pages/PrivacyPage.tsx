@@ -49,6 +49,7 @@ export function PrivacyPage() {
             <strong>Your bookings:</strong> the business, service, person, time and price, and whether
             the booking was kept or cancelled.
           </li>
+          <li><strong>Your reviews:</strong> the stars, the text, and the answer of the business.</li>
           <li>
             <strong>If you work for a business:</strong> your role, job title, working hours and time
             off. A reason for time off is optional: please do not write about your health there.
@@ -80,8 +81,8 @@ export function PrivacyPage() {
         <ul>
           <li>To provide what you signed up for: your account, bookings, and the messages about them.</li>
           <li>
-            Because we and our users have a legitimate interest in it: preventing abuse, and a history
-            that shows a business who changed what.
+            Because we and our users have a legitimate interest in it: preventing abuse, a history
+            that shows a business who changed what, and reviews that help others to choose.
           </li>
           <li>Where the law obliges us to.</li>
         </ul>
@@ -99,7 +100,8 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>Everyone</strong> can see the page of a business: its contacts, address and services, and
-            the names, photos and job titles of the people who provide them.
+            the names, photos and job titles of the people who provide them. Everyone can also see your
+            reviews, with your first name. The business sees which booking a review is about.
           </li>
           <li>
             <strong>Your colleagues</strong> see your name, photo, role and job title. The owner and
@@ -128,6 +130,10 @@ export function PrivacyPage() {
             name and contacts, because the business needs its records. If a business entered the booking
             for you, your phone number is deleted within a day after it, and your name {DAYS.CLOSED_BUSINESS}{" "}
             days after the business closes.
+          </li>
+          <li>
+            <strong>Reviews:</strong> until you delete them, or {DAYS.CLOSED_BUSINESS} days after the business
+            closes. If you delete your account, they stay without your name.
           </li>
           <li><strong>Logins and changes to your account:</strong> {DAYS.ACCOUNT_ACTIVITY} days.</li>
           <li>

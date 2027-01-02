@@ -60,6 +60,10 @@ function describe({ action, target_name, details }: AuditEvent): string {
     case "booking.moved":
       return `moved the booking of ${customer} (${String(details.name)}, ${formatMoment(details.old_starts_at)}) to ${
         details.starts_at === details.old_starts_at ? "another person" : formatMoment(details.starts_at)}`;
+    case "review.answered": return "answered a review";
+    case "review.reported": return `reported a review: ${String(details.note)}`;
+    case "review.removed": return "removed a review that broke the rules";
+    case "review.answer_removed": return `removed an answer to a review: ${String(details.note)}`;
     case "account.login": return details.site === "admin" ? "Logged in to the admin site" : "Logged in";
     case "account.logout_all": return "Logged out on all devices";
     case "account.password_changed": return "Password changed";

@@ -65,7 +65,30 @@ export function TermsPage() {
         </ul>
       </Section>
 
-      <Section title="5. What is not allowed">
+      <Section title="5. Reviews">
+        <ul>
+          <li>
+            Only customers who booked on this website can write a review: one for each booking, until 30
+            days after it. People cannot review a business they work for.
+          </li>
+          <li>
+            We publish good and bad reviews alike, the latest first. Nobody can pay to add, hide or remove
+            one. The rating of a business is the average of all its published reviews.
+          </li>
+          <li>
+            If the business says that the customer did not come, or cancelled the booking after it began,
+            we check the review before publishing it. We do the same with changes to a review that we have checked.
+          </li>
+          <li>Write about your own experience. Do not insult anyone, or publish private details, advertising or anything illegal.</li>
+          <li>The business can answer each review once, and report one that breaks these rules. We then decide.</li>
+          <li>
+            If we remove a review or an answer, we email the reason to whoever wrote it. If you disagree,
+            write to {OPERATOR.email}, and we will look at it again.
+          </li>
+        </ul>
+      </Section>
+
+      <Section title="6. What is not allowed">
         <ul>
           <li>Pretending to be someone else, or a business that is not yours.</li>
           <li>Making bookings you do not intend to keep.</li>
@@ -75,7 +98,7 @@ export function TermsPage() {
         <p>We can block accounts and close businesses that break these rules.</p>
       </Section>
 
-      <Section title="6. Your data">
+      <Section title="7. Your data">
         <ul>
           <li>The business you book at sees your name, and your phone number until the booking is over.</li>
           <li>You can download the data of your account on your profile page at any time.</li>
@@ -83,15 +106,16 @@ export function TermsPage() {
         <p>The <Link to="/privacy">privacy policy</Link> explains what we store, why and for how long.</p>
       </Section>
 
-      <Section title="7. Deleting your account">
+      <Section title="8. Deleting your account">
         <ul>
           <li>You can delete your account on your profile page at any time. This cannot be undone.</li>
           <li>Your future bookings are cancelled. Past ones stay with the business, without your name and contacts.</li>
+          <li>Your reviews stay too, without your name. You can delete them first, under My bookings.</li>
           <li>Businesses you own are closed. To keep one open, transfer its ownership first.</li>
         </ul>
       </Section>
 
-      <Section title="8. Our responsibility">
+      <Section title="9. Our responsibility">
         <p>
           We do our best to keep the website working, but cannot promise that it is always available
           or free of errors. Nothing in these terms limits the rights that the law gives you as a
@@ -99,7 +123,7 @@ export function TermsPage() {
         </p>
       </Section>
 
-      <Section title="9. Changes and law">
+      <Section title="10. Changes and law">
         <p>
           We can change these terms. The current version is always on this page. If you do not agree
           with a change, you can delete your account.

@@ -17,6 +17,7 @@ import { RegisterPage } from "./pages/RegisterPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { TermsPage } from "./pages/TermsPage";
 import { VendorBookingsPage } from "./pages/VendorBookingsPage";
+import { VendorReviewsPage } from "./pages/VendorReviewsPage";
 import "./styles.css";
 
 function Layout() {
@@ -68,6 +69,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="businesses" element={<BusinessesPage />} />
               <Route path="businesses/:vendorId" element={<BusinessPage />} />
               <Route path="businesses/:vendorId/bookings" element={<VendorBookingsPage />} />
+              <Route path="businesses/:vendorId/reviews" element={<VendorReviewsPage />} />
               <Route path="businesses/:vendorId/history" element={<HistoryPage />} />
               <Route path="businesses/:vendorId/members/:memberId" element={<MemberPage />} />
             </Route>

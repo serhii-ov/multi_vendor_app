@@ -7,6 +7,7 @@ from drf_spectacular.views import (
     )
 
 from bookings import views as bookings
+from reviews import views as reviews
 from services.public import PublicVendorView
 
 urlpatterns = [
@@ -67,7 +68,24 @@ urlpatterns = [
         "api/v1/vendors/<uuid:vendor_id>/bookings/<uuid:booking_id>/time/next-free-day/",
         bookings.MoveVendorBookingNextDayView.as_view(), name="vendor-booking-next-free-day",
     ),
-        
+    path(
+        "api/v1/public/vendors/<uuid:vendor_id>/reviews/",
+        reviews.PublicReviewListView.as_view(), name="public-reviews",
+    ),
+    path("api/v1/reviews/", reviews.MyReviewListView.as_view(), name="my-reviews"),
+    path("api/v1/bookings/<uuid:booking_id>/review/", reviews.MyReviewView.as_view(), name="my-review"),
+    path(
+        "api/v1/vendors/<uuid:vendor_id>/reviews/",
+        reviews.VendorReviewListView.as_view(), name="vendor-reviews",
+    ),
+    path(
+        "api/v1/vendors/<uuid:vendor_id>/reviews/<uuid:review_id>/answer/",
+        reviews.AnswerReviewView.as_view(), name="review-answer",
+    ),
+    path(
+        "api/v1/vendors/<uuid:vendor_id>/reviews/<uuid:review_id>/report/",
+        reviews.ReportReviewView.as_view(), name="review-report",
+    ),
 ]
 
 if settings.DEBUG:

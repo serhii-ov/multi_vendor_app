@@ -110,3 +110,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 footer { padding: 0 1rem 2rem; text-align: center; font-size: 0.875rem; }
 .terms { display: grid; gap: 0.5rem; }
 .terms ul { display: grid; gap: 0.35rem; margin: 0; padding-left: 1.25rem; }
+
+.stars { color: var(--accent); letter-spacing: 0.1em; }
+.answer { margin-top: 0.5rem; padding-left: 0.9rem; border-left: 3px solid var(--border); }
+.stack { display: grid; gap: 0.75rem; }

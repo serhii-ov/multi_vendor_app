@@ -1,0 +1,6 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hi {{ first_name }},{% endblocktranslate %}
+
+{% blocktranslate with rating=review.rating %}A customer has given {{ name }} {{ rating }} out of 5 stars.{% endblocktranslate %}
+
+{% translate "You can read the review and answer it once:" %}{{ link }}
+{% endautoescape %}

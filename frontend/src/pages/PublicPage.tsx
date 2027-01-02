@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { formatDuration, formatPrice } from "../format";
+import { reviewsApi } from "../reviewsApi";
 import { LoadStatus, useLoad } from "../ui";
 import { vendorsApi, type PublicVendor } from "../vendorsApi";
 import { FreeTimes } from "./FreeTimes";
+import { ReviewPages, ReviewText } from "./Reviews";
 
 /** What customers see of a business. Opens by a direct link, without logging in. */
 export function PublicPage() {
@@ -41,7 +43,23 @@ function PublicBusiness({ vendorId }: { vendorId: string }) {
       </section>
       <ServiceList vendor={vendor} />
       {vendor.staff.length > 0 && <StaffList staff={vendor.staff} />}
+      <ReviewList vendorId={vendor.id} />
     </>
+  );
+}
+
+function ReviewList({ vendorId }: { vendorId: string }) {
+  return (
+    <section className="card">
+      <h2>Reviews</h2>
+      <ReviewPages load={(page) => reviewsApi.ofBusiness(vendorId, page)} empty={<p>There are no reviews yet.</p>}>
+        {(review) => <ReviewText review={review} by={review.author || "Deleted user"} />}
+      </ReviewPages>
+      <p className="muted">
+        Only customers who booked here on this website can write a review.{" "}
+        <Link to="/terms">How we handle reviews</Link>
+      </p>
+    </section>
   );
 }
 

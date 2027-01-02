@@ -22,11 +22,11 @@ class RepositoryTests(SimpleTestCase):
     def test_every_template_is_in_git(self):
         templates = {
             path.relative_to(ROOT).as_posix()
-            for app in ("users", "vendors", "bookings") for path in (ROOT / app / "templates").rglob("*")
+            for app in ("users", "vendors", "bookings", "reviews") for path in (ROOT / app / "templates").rglob("*")
             if path.is_file()
         }
         self.assertIn("users/templates/users/emails/confirm_email.txt", templates)
-        self.assertEqual(templates - set(git("ls-files", "users", "vendors", "bookings")), set())
+        self.assertEqual(templates - set(git("ls-files", "users", "vendors", "bookings", "reviews")), set())
 
     def test_no_ignored_files_are_in_git(self):
         """Such as the virtual environment."""

@@ -1,0 +1,4 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hi {{ first_name }},{% endblocktranslate %}
+
+{% blocktranslate %}{{ name }} has answered your review. You can read the answer on its page:{% endblocktranslate %}{{ link }}
+{% endautoescape %}
