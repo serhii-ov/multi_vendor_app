@@ -16,7 +16,8 @@ export function FreeTimes({ vendor, service, providers }: {
   providers: PublicVendor["staff"];
 }) {
   const { user } = useAuth();
-  const location = useLocation();
+  const { pathname } = useLocation();
+  const back = { from: `${pathname}?service=${service.id}` };
   const [booked, setBooked] = useState<MyBooking | null>(null);
 
   if (booked) {
@@ -58,8 +59,8 @@ export function FreeTimes({ vendor, service, providers }: {
               </>
             ) : (
               <p>
-                <Link to="/login" state={{ from: location.pathname }}>Log in</Link> or{" "}
-                <Link to="/register" state={{ from: location.pathname }}>sign up</Link> to book. You will come back to
+                <Link to="/login" state={back}>Log in</Link> or{" "}
+                <Link to="/register" state={back}>sign up</Link> to book. You will come back to
                 this page.
               </p>
             )}

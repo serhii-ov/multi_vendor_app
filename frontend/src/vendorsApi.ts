@@ -96,6 +96,18 @@ export interface Category {
   subcategories: { id: string; name: string }[];
 }
 
+/** A category in which something can be booked. Types match services/catalog.py. */
+export interface CatalogCategory {
+  id: string;
+  name: string;
+  service_count: number; // with those of the subcategories
+  subcategories: { id: string; name: string; service_count: number }[];
+}
+
+export interface CatalogService extends Pick<Service, "id" | "name" | "category" | "duration_minutes" | "price"> {
+  vendor: Pick<Vendor, "id" | "name" | "address" | "currency" | "is_verified">;
+}
+
 /** What anyone sees of a business, without logging in. */
 export interface PublicVendor extends Omit<Vendor, "created_at"> {
   services: Omit<Service, "category_id" | "break_minutes" | "providers_without_hours" | "is_hidden" | "created_at">[];
@@ -191,6 +203,10 @@ export const vendorsApi = {
     remove(`${vendorPath(vendorId)}invitations/${id}/`),
 
   categories: () => send<Category[]>("/public/categories/"),
+  /** Of all businesses. `category` may be empty. */
+  catalog: (category: string, page: number) =>
+    send<Page<CatalogService>>(`/public/services/?${new URLSearchParams({ page: String(page), ...(category && { category }) })}`),
+  catalogCategories: () => send<CatalogCategory[]>("/public/services/categories/"),
   services: (vendorId: string) => get<Service[]>(`${vendorPath(vendorId)}services/`),
   createService: (vendorId: string, input: ServiceInput) =>
     post<Service>(`${vendorPath(vendorId)}services/`, input),

@@ -108,7 +108,8 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>Everyone</strong> can see the page of a business: its contacts, address and services, and
-            the names, photos and job titles of the people who provide them. Everyone can also see your
+            the names, photos and job titles of the people who provide them. The services are also in our public list
+            of all businesses. Everyone can also see your
             reviews, with your first name. The business sees which booking a review is about.
           </li>
           <li>

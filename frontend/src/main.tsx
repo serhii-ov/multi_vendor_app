@@ -16,6 +16,7 @@ import { ProfilePage } from "./pages/ProfilePage";
 import { PublicPage } from "./pages/PublicPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
+import { ServiceCatalog } from "./pages/ServiceCatalog";
 import { TermsPage } from "./pages/TermsPage";
 import { VendorBookingsPage } from "./pages/VendorBookingsPage";
 import { VendorReviewsPage } from "./pages/VendorReviewsPage";
@@ -23,15 +24,16 @@ import "./styles.css";
 
 function Layout() {
   const { user, logout } = useAuth();
-  const { pathname, state } = useLocation();
+  const { pathname, search, state } = useLocation();
   // Who comes from the page of a business returns there after logging in
-  const back = pathname.startsWith("/b/") ? { from: pathname } : state;
+  const back = pathname.startsWith("/b/") ? { from: pathname + search } : state;
   return (
     <>
       <header>
         <Link to="/" className="brand">Booking Marketplace</Link>
         {user ? (
           <nav>
+            <NavLink to="/services">Services</NavLink>
             <NavLink to="/bookings">My bookings</NavLink>
             <NavLink to="/businesses">Businesses</NavLink>
             <NavLink to="/" end>Profile</NavLink>
@@ -70,6 +72,11 @@ function StartPage() {
   return useAuth().user ? <ProfilePage /> : <HomePage />;
 }
 
+/** The list of the start page, for those who are logged in and see their profile there. */
+function ServicesPage() {
+  return <><h1>Services</h1><ServiceCatalog /></>;
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>
@@ -91,6 +98,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="register" element={<RegisterPage />} />
               <Route path="password/forgot" element={<ForgotPasswordPage />} />
             </Route>
+            <Route path="services" element={<ServicesPage />} />
             <Route path="terms" element={<TermsPage />} />
             <Route path="privacy" element={<PrivacyPage />} />
             <Route path="b/:vendorId" element={<PublicPage />} />

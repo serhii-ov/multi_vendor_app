@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { useAuth } from "../auth";
+import { ServiceCatalog } from "./ServiceCatalog";
 
 /** The start page of visitors who are not logged in. Others see their profile there. */
 export function HomePage() {
@@ -9,17 +10,18 @@ export function HomePage() {
       {notice && <p className="message" role="status">{notice}</p>}
       <section className="card hero">
         <h1>Book a time online, without calling</h1>
-        <p>Choose a service, see the times that are really free, and book one in a minute.</p>
+        <p>Choose a service, see the times that are really free, and log in to book one.</p>
         <div className="actions">
           <Link className="button" to="/register">Sign up</Link>
           <Link className="button secondary" to="/login">Log in</Link>
         </div>
       </section>
+      <ServiceCatalog />
       <section className="card">
         <h2>For customers</h2>
         <ol className="steps">
-          <li><strong>Open the page of the business.</strong> The business gives you its link. You see its services,
-            prices, team and reviews without an account.</li>
+          <li><strong>Choose a service.</strong> You see prices, free times, the team and reviews without an
+            account.</li>
           <li><strong>Pick a free time.</strong> With a person you choose, or with anyone who is free.</li>
           <li><strong>Log in and book.</strong> You get an email with a file for your calendar, and a reminder the
             day before.</li>

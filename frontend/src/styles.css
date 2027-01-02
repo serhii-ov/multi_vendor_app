@@ -116,6 +116,14 @@ footer { padding: 0 1rem 2rem; text-align: center; font-size: 0.875rem; }
 .answer { margin-top: 0.5rem; padding-left: 0.9rem; border-left: 3px solid var(--border); }
 .hero { padding-block: 2.5rem; }
 .hero h1 { font-size: 2rem; }
+.with-sidebar { display: grid; gap: 1rem; align-items: start; }
+main:has(.with-sidebar) { max-width: 64rem; }
+nav.categories { display: grid; gap: 0.75rem; }
+.categories ul { display: grid; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
+.categories ul ul { padding-left: 1rem; }
+.categories a { display: block; padding: 0.25rem 0; overflow-wrap: anywhere; }
+.categories a[aria-current] { color: var(--accent); font-weight: 600; }
+@media (min-width: 48rem) { .with-sidebar:has(aside) { grid-template-columns: 15rem minmax(0, 1fr); } }
 .steps { display: grid; gap: 0.6rem; margin: 0; padding-left: 1.25rem; }
 a.button { text-decoration: none; }
 .stack { display: grid; gap: 0.75rem; }

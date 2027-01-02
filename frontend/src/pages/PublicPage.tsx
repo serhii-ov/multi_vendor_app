@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router";
 import { formatDuration, formatPrice } from "../format";
 import { reviewsApi } from "../reviewsApi";
 import { LoadStatus, useLoad } from "../ui";
@@ -95,10 +95,14 @@ function byCategory(services: PublicService[]): [string, PublicService[]][] {
 }
 
 function ServiceItem({ vendor, service }: { vendor: PublicVendor; service: PublicService }) {
-  const [open, setOpen] = useState(false);
+  const [query] = useSearchParams();
+  const chosen = query.get("service") === service.id; // in the list of all businesses
+  const [open, setOpen] = useState(chosen);
+  const item = useRef<HTMLLIElement>(null);
+  useEffect(() => { if (chosen) item.current?.scrollIntoView(); }, [chosen]);
   const providers = vendor.staff.filter(({ id }) => service.provider_ids.includes(id));
   return (
-    <li>
+    <li ref={item}>
       <div className="item">
         <div className="grow">
           <strong>{service.name}</strong>
@@ -118,7 +122,7 @@ function ServiceItem({ vendor, service }: { vendor: PublicVendor; service: Publi
           </button>
         </div>
       )}
-      {open && <FreeTimes vendor={vendor} service={service} providers={providers} />}
+      {open && providers.length > 0 && <FreeTimes vendor={vendor} service={service} providers={providers} />}
     </li>
   );
 }

@@ -9,7 +9,7 @@ import { DemoBox, ErrorMessage, Field, Resend, SelectField, text, useAction } fr
 export function RegisterPage() {
   const [registration, setRegistration] = useState(loadRegistration);
   const from = (useLocation().state as { from?: string } | null)?.from;
-  const business = /^\/b\/([0-9a-f-]{36})$/.exec(from ?? "")?.[1] ?? registration?.business;
+  const business = /^\/b\/([0-9a-f-]{36})(?:\?|$)/.exec(from ?? "")?.[1] ?? registration?.business;
 
   function update(next: Registration | null) {
     const saved = next && { ...next, business };

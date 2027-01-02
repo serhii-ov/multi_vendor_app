@@ -54,7 +54,8 @@ export function TermsPage() {
           <li>Keep your description, prices and working hours correct, and keep the bookings you accept.</li>
           <li>
             Each business has a public page. Anyone can see its contacts and services there, and the
-            names, photos and job titles of the people who provide them.
+            names, photos and job titles of the people who provide them. Services that can be booked are
+            also in our public list of all businesses.
           </li>
           <li>Use the names and phone numbers of customers only for their bookings, not for advertising.</li>
           <li>

@@ -11,6 +11,7 @@ from categories.views import CategoryListView
 from complaints.views import ComplaintView
 from outbox.views import HealthView
 from reviews import views as reviews
+from services.catalog import CatalogCategoriesView, CatalogView
 from services.public import PublicVendorView
 
 urlpatterns = [
@@ -35,6 +36,8 @@ urlpatterns = [
     path("api/v1/vendors/", include("vendors.urls")),
     path("api/v1/vendors/<uuid:vendor_id>/services/", include("services.urls")),
     path("api/v1/public/categories/", CategoryListView.as_view(), name="categories"),
+    path("api/v1/public/services/", CatalogView.as_view(), name="catalog"),
+    path("api/v1/public/services/categories/", CatalogCategoriesView.as_view(), name="catalog-categories"),
     path("api/v1/public/vendors/<uuid:vendor_id>/", PublicVendorView.as_view(), name="public-vendor"),
     path(
         "api/v1/public/vendors/<uuid:vendor_id>/services/<uuid:service_id>/free-times/",
