@@ -93,6 +93,7 @@ class RegistrationFlowTests(APITestCase):
         self.assertIn(self.last_code(), res.data["demo_message"]["text"])
         res = self.verify(reg_id, self.last_code())
         self.assertIn(self.last_token(), res.data["demo_message"]["link"])
+        self.assertIn(mail.outbox[-1].body, res.data["demo_message"]["text"])
         res = self.client.get(reverse("users:register-status", args=[reg_id]))
         self.assertIsNone(res.data["demo_message"])
 

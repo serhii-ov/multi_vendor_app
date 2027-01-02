@@ -50,15 +50,17 @@ def send_confirmation_email(reg: PendingRegistration) -> None:
         "confirm_url": build_confirm_url(token),
         "expires_at": reg.expires_at,
     }
+    subject = _("Confirm your email address")
+    body = render_to_string("users/emails/confirm_email.txt", context)
     send_mail(
-        subject=_("Confirm your email address"),
-        message=render_to_string("users/emails/confirm_email.txt", context),
+        subject=subject,
+        message=body,
         html_message=render_to_string("users/emails/confirm_email.html", context),
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[reg.email],
     )
     # Not stored, see DEMO_MESSAGES
-    reg.demo_message = {"text": _("Confirm your email address"), "link": context["confirm_url"]}
+    reg.demo_message = {"text": f"{subject}\n\n{body}", "link": context["confirm_url"]}
 
 
 def resend_confirmation_email(registration_id) -> PendingRegistration:

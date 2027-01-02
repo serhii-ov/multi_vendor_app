@@ -90,7 +90,7 @@ function DemoMessage({ kind, registration }: { kind: string; registration: Regis
   return message && (
     <div className="message" role="status">
       <p className="muted">Demo {kind} to {kind === "SMS" ? registration.phone_number : registration.email}</p>
-      <p><strong>{message.text}</strong></p>
+      <p className="demo-text">{message.text}</p>
       {message.link && <p><a href={message.link}>Open the confirmation link</a></p>}
     </div>
   );
