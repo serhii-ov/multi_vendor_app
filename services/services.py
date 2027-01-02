@@ -12,7 +12,7 @@ from vendors.services import VendorError
 
 from .models import Service
 
-EDITABLE = ("name", "description", "duration_minutes", "break_minutes", "price")
+EDITABLE = ("name", "description", "category", "duration_minutes", "break_minutes", "price")
 
 
 def services_for(member: VendorMember)-> list[Service] | None:
@@ -22,7 +22,7 @@ def services_for(member: VendorMember)-> list[Service] | None:
     )
     if not member.is_manager:
         providers = providers.filter(suspended_at=None)  # a suspension is confidential
-    return Service.objects.filter(vendor=member.vendor_id).prefetch_related(
+    return Service.objects.filter(vendor=member.vendor_id).select_related("category").prefetch_related(
         Prefetch("providers", queryset=providers)
     )
 
@@ -57,7 +57,7 @@ def update_service(service: Service, data: dict, actor=None) -> Service:
         for field in EDITABLE:
             if field in data and data[field] != (old := getattr(service, field)):
                 # Without the values of the description, as for a business
-                changes[field] = None if field == "description" else [str(old), str(data[field])]
+                changes[field] = None if field == "description" else [_shown(old), _shown(data[field])]
                 setattr(service, field, data[field])
         if "provider_ids" in data:
             members = _lock_team_members(service.vendor, data["provider_ids"])
@@ -74,6 +74,10 @@ def update_service(service: Service, data: dict, actor=None) -> Service:
         if service.is_hidden != was_hidden:
             record(Action.SERVICE_HIDDEN if service.is_hidden else Action.SERVICE_SHOWN, **event)
     return service
+
+
+def _shown(value) -> str:
+    return "" if value is None else str(value)
 
 
 def refuse_currency_without_cents(vendor: Vendor) -> None:
@@ -104,6 +108,7 @@ def export_services(vendor: Vendor) -> list[dict]:
         {
             "name": service.name,
             "description": service.description,
+            "category": _shown(service.category),
             "duration_minutes": service.duration_minutes,
             "break_minutes": service.break_minutes,
             "price": service.price,
@@ -111,7 +116,7 @@ def export_services(vendor: Vendor) -> list[dict]:
             "created_at": service.created_at,
             "providers": [member.user.get_full_name() for member in service.providers.all()],
         }
-        for service in vendor.services.prefetch_related("providers__user")
+        for service in vendor.services.select_related("category__parent").prefetch_related("providers__user")
     ]
 
 

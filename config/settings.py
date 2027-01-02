@@ -54,9 +54,11 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt",
     "drf_spectacular",
     "drf_spectacular_sidecar",
+    'django_extensions',
 
     "users.apps.UsersConfig",
     "vendors.apps.VendorsConfig",
+    "categories.apps.CategoriesConfig",
     "services.apps.ServicesConfig",
     "bookings.apps.BookingsConfig",
     "audit.apps.AuditConfig",

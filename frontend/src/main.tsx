@@ -7,6 +7,7 @@ import { BusinessPage } from "./pages/BusinessPage";
 import { ConfirmEmailPage } from "./pages/ConfirmEmailPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { HistoryPage } from "./pages/HistoryPage";
+import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { MemberPage } from "./pages/MemberPage";
 import { MyBookingsPage } from "./pages/MyBookingsPage";
@@ -22,16 +23,24 @@ import "./styles.css";
 
 function Layout() {
   const { user, logout } = useAuth();
+  const { pathname, state } = useLocation();
+  // Who comes from the page of a business returns there after logging in
+  const back = pathname.startsWith("/b/") ? { from: pathname } : state;
   return (
     <>
       <header>
         <Link to="/" className="brand">Booking Marketplace</Link>
-        {user && (
+        {user ? (
           <nav>
             <NavLink to="/bookings">My bookings</NavLink>
             <NavLink to="/businesses">Businesses</NavLink>
             <NavLink to="/" end>Profile</NavLink>
             <button className="secondary" onClick={() => logout()}>Log out</button>
+          </nav>
+        ) : (
+          <nav>
+            <NavLink to="/login" state={back}>Log in</NavLink>
+            <NavLink to="/register" state={back}>Sign up</NavLink>
           </nav>
         )}
       </header>
@@ -57,14 +66,18 @@ function GuestsOnly() {
   return user ? <Navigate to={from ?? "/"} replace /> : <Outlet />;
 }
 
+function StartPage() {
+  return useAuth().user ? <ProfilePage /> : <HomePage />;
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
         <Routes>
           <Route element={<Layout />}>
+            <Route index element={<StartPage />} />
             <Route element={<UsersOnly />}>
-              <Route index element={<ProfilePage />} />
               <Route path="bookings" element={<MyBookingsPage />} />
               <Route path="businesses" element={<BusinessesPage />} />
               <Route path="businesses/:vendorId" element={<BusinessPage />} />

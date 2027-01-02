@@ -23,7 +23,7 @@ class PublicPageTests(ServiceTestCase):
             "is_verified", "services", "staff",
         })
         self.assertEqual(set(res.data["services"][0]), {
-            "id", "name", "description", "duration_minutes", "price", "provider_ids"})
+            "id", "name", "description", "category", "duration_minutes", "price", "provider_ids"})
         self.assertEqual([dict(s) for s in res.data["staff"]], [
             {"id": str(self.staff_member.pk), "full_name": "Staff Doe", "avatar": None, "job_title": ""}])
         self.assertNotIn(self.staff.email, res.content.decode())

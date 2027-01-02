@@ -71,6 +71,8 @@ export interface Service {
   id: string;
   name: string;
   description: string;
+  category_id: string | null;
+  category: string | null; // its name
   duration_minutes: number;
   break_minutes: number; // before the next booking; customers do not see it
   price: string; // "500.00", in the currency of the business
@@ -82,14 +84,21 @@ export interface Service {
 
 /** The numbers are sent as typed: the backend checks them. */
 export type ServiceInput =
-  Pick<Service, "name" | "description" | "price" | "provider_ids"> & {
+  Pick<Service, "name" | "description" | "category_id" | "price" | "provider_ids"> & {
     duration_minutes: string;
     break_minutes: string;
   };
 
+/** The same for all businesses. A service is in a main category or in a subcategory. */
+export interface Category {
+  id: string;
+  name: string;
+  subcategories: { id: string; name: string }[];
+}
+
 /** What anyone sees of a business, without logging in. */
 export interface PublicVendor extends Omit<Vendor, "created_at"> {
-  services: Omit<Service, "break_minutes" | "providers_without_hours" | "is_hidden" | "created_at">[];
+  services: Omit<Service, "category_id" | "break_minutes" | "providers_without_hours" | "is_hidden" | "created_at">[];
   staff: Pick<Member, "id" | "full_name" | "avatar" | "job_title">[]; // who can be booked
 }
 
@@ -181,6 +190,7 @@ export const vendorsApi = {
   cancelInvitation: (vendorId: string, id: string) =>
     remove(`${vendorPath(vendorId)}invitations/${id}/`),
 
+  categories: () => send<Category[]>("/public/categories/"),
   services: (vendorId: string) => get<Service[]>(`${vendorPath(vendorId)}services/`),
   createService: (vendorId: string, input: ServiceInput) =>
     post<Service>(`${vendorPath(vendorId)}services/`, input),

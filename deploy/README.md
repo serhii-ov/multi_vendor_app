@@ -7,7 +7,30 @@ For one server with Ubuntu 24.04. The commands are for its administrator (`root`
 
 - A server with at least 2 GB of memory, and a domain whose A record points to it
 - An account for sending emails (SMTP), and one at Twilio for SMS
+- The email records of your domain, see below
 - The details of your company in `frontend/src/pages/legal.tsx`, committed to Git
+
+### The email records
+
+Without them, mail services such as Gmail put your emails into spam or refuse them. They are TXT or
+CNAME records, added where you manage the domain. Your email company shows the exact values, often
+under "Domain authentication" or "Verify your domain".
+
+| Record | Usual name | What it says | Example |
+|---|---|---|---|
+| SPF | the domain in the sender's address | which servers may send for it | `v=spf1 include:spf.EMAIL-COMPANY ~all` |
+| DKIM | `SELECTOR._domainkey.` and the domain | the key that proves an email is not forged | given by the email company |
+| DMARC | `_dmarc.` and the domain | what to do with emails that fail both | `v=DMARC1; p=none; rua=mailto:YOUR-ADDRESS` |
+
+- "The domain" is the part after the @ in `DEFAULT_FROM_EMAIL`. Some email companies use a name of
+  their own for SPF, such as `send.` and the domain. Then follow their instructions.
+- A name may have only **one** SPF record. If there is one already, for example for your office
+  mail, add the new `include:` to it instead of creating a second.
+- Start DMARC with `p=none`, which only sends reports. Change it to `p=quarantine` after some weeks,
+  once the reports show that all of your own emails pass.
+
+Changes can take up to a day or two to be visible everywhere. To look: `dig +short TXT _dmarc.YOUR-DOMAIN`
+(from the package `bind9-dnsutils`).
 
 ## 1. Programs and the user
 
@@ -54,7 +77,8 @@ sudo -u booking .multi_vendor_app/bin/python manage.py createsuperuser
 cd frontend && sudo -u booking npm ci && sudo -u booking npm run build && cd ..
 ```
 
-`check` names every setting that is still missing.
+`check` names the settings that are still empty or still have the value of the example. It cannot tell
+whether a password is right, so step 7 tries the emails.
 
 ## 4. HTTPS and nginx
 
@@ -104,6 +128,8 @@ password manager: backups do not contain it.
 ## 7. Hearing about problems
 
 - `sudo -u booking .multi_vendor_app/bin/python manage.py send_alert "Hello"` must reach you.
+- Then ask for a new password for an account with a Gmail address. In the email, choose "Show original":
+  SPF, DKIM and DMARC must all say PASS. Sign up once with your own phone too, to try the SMS.
 - A server that is off cannot send emails. Let a monitoring service, many are free for one
   address, ask `https://app.example.com/api/health/` every five minutes and email you if the
   answer is not 200. It also notices if emails have been waiting for more than ten minutes.

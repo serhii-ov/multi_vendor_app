@@ -18,11 +18,12 @@ from .models import Service
 
 
 class PublicServiceSerializer(serializers.ModelSerializer):
+    category = serializers.CharField(source="category.name", read_only=True, default=None, allow_null=True)
     provider_ids = serializers.ListField(child=serializers.UUIDField(), read_only=True)
 
     class Meta:
         model = Service
-        fields = ["id", "name", "description", "duration_minutes", "price", "provider_ids"]
+        fields = ["id", "name", "description", "category", "duration_minutes", "price", "provider_ids"]
         read_only_fields = fields
 
 
@@ -63,7 +64,7 @@ def bookable_members():
 
 def public_vendors():
     """Open businesses, with visible services and the people who can be booked."""
-    visible = Service.objects.filter(is_hidden=False).prefetch_related(
+    visible = Service.objects.filter(is_hidden=False).select_related("category").prefetch_related(
         Prefetch("providers", queryset=bookable_members().select_related("user"))
     )
     return Vendor.objects.filter(is_active=True).select_related("verification").prefetch_related(

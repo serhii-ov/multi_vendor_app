@@ -18,8 +18,7 @@ def vendor_history(vendor):
 
 def account_activity(user):
     return AuditEvent.objects.filter(
-        actor=user, action__startswith=ACCOUNT
-    ).select_related("actor", "target")
+        actor=user, action__startswith=ACCOUNT).select_related("actor", "target")
 
 
 def forget_user(user) -> None:

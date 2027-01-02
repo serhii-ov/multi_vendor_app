@@ -2,6 +2,7 @@ from django.utils.translation import gettext as _
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from categories.models import Category
 from common.money import fits_currency
 
 from .models import Service
@@ -9,6 +10,11 @@ from .services import providers_without_hours
 
 
 class ServiceSerializer(serializers.ModelSerializer):
+    category_id = serializers.PrimaryKeyRelatedField(
+        source="category", queryset=Category.objects.all(), required=False, allow_null=True,
+        help_text="A main category or a subcategory, see /api/v1/public/categories/.",
+    )
+    category = serializers.CharField(source="category.name", read_only=True, default=None, allow_null=True)
     provider_ids = serializers.ListField(
         child=serializers.UUIDField(), required=False, max_length=500,
         help_text="Ids of the team members who provide the service.",
@@ -22,7 +28,7 @@ class ServiceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Service
         fields = [
-            "id", "name", "description", "duration_minutes", "break_minutes", "price",
+            "id", "name", "description", "category_id", "category", "duration_minutes", "break_minutes", "price",
             "provider_ids", "providers_without_hours", "is_hidden", "created_at",
         ]
         read_only_fields = ["id", "created_at"]

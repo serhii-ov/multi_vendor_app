@@ -72,11 +72,26 @@ function ServiceList({ vendor }: { vendor: PublicVendor }) {
     <section className="card">
       <h2>Services</h2>
       {vendor.services.length === 0 && <p>There are no services yet.</p>}
-      <ul className="list">
-        {vendor.services.map((service) => <ServiceItem key={service.id} vendor={vendor} service={service} />)}
-      </ul>
+      {byCategory(vendor.services).map(([category, services], _, groups) => (
+        <div key={category}>
+          {groups.length > 1 && <h3>{category || "Other services"}</h3>}
+          <ul className="list">
+            {services.map((service) => <ServiceItem key={service.id} vendor={vendor} service={service} />)}
+          </ul>
+        </div>
+      ))}
     </section>
   );
+}
+
+/** In alphabetical order, and those without a category last. */
+function byCategory(services: PublicService[]): [string, PublicService[]][] {
+  const groups = new Map<string, PublicService[]>();
+  for (const service of services) {
+    const category = service.category ?? "";
+    groups.set(category, [...(groups.get(category) ?? []), service]);
+  }
+  return [...groups].sort(([a], [b]) => Number(!a) - Number(!b) || a.localeCompare(b));
 }
 
 function ServiceItem({ vendor, service }: { vendor: PublicVendor; service: PublicService }) {

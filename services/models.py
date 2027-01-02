@@ -7,6 +7,7 @@ from django.db import models
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
+from categories.models import Category
 from common.validators import no_links_validator
 from vendors.models import Vendor, VendorMember
 
@@ -25,6 +26,10 @@ class Service(models.Model):
     vendor = models.ForeignKey(Vendor, on_delete=models.CASCADE, related_name="services")
     name = models.CharField(_("name"), max_length=150, validators=[no_links_validator])
     description = models.TextField(_("description"), max_length=2000, blank=True, default="")
+    category = models.ForeignKey(
+        Category, on_delete=models.PROTECT, null=True, blank=True, related_name="services",
+        verbose_name=_("category"),
+    )
     duration_minutes = models.PositiveSmallIntegerField(
         _("duration in minutes"),
         validators=[MinValueValidator(MIN_DURATION), MaxValueValidator(MAX_DURATION)],

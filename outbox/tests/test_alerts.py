@@ -3,8 +3,9 @@ from datetime import timedelta
 from threading import enumerate as threads
 from unittest.mock import patch
 
+from django.conf import settings
 from django.core import mail
-from django.core.checks import Error, run_checks
+from django.core.checks import Error, Warning, run_checks
 from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -114,7 +115,9 @@ READY = {
     "FRONTEND_PASSWORD_RESET_URL": "https://booking.test/r?uid={uid}&token={token}",
     "EMAIL_BACKEND": "django.core.mail.backends.smtp.EmailBackend", "SMS_BACKEND": "users.sms.TwilioSMSBackend",
     "DEFAULT_FROM_EMAIL": "no-reply@booking.test", "NUM_PROXIES": 1, "ALERT_EMAIL": "office@booking.test",
-    "COMPANY_REVIEW_EMAIL": "office@booking.test",
+    "COMPANY_REVIEW_EMAIL": "office@booking.test", "ALLOWED_HOSTS": ["booking.test"],
+    "EMAIL_HOST": "smtp.booking.test", "EMAIL_HOST_USER": "booking", "EMAIL_HOST_PASSWORD": "x",
+    "TWILIO_ACCOUNT_SID": "x", "TWILIO_AUTH_TOKEN": "x", "TWILIO_FROM_NUMBER": "+15005550006",
 }
 
 
@@ -128,4 +131,34 @@ class DeployCheckTests(TestCase):
         [problem] = self.problems(SMS_BACKEND="users.sms.ConsoleSMSBackend")
         self.assertIsInstance(problem, Error)
         self.assertIn("SMS_BACKEND", problem.msg)
-        self.assertEqual(len(self.problems(ALERT_EMAIL="", FRONTEND_URL="")), 2)
+        self.assertEqual(len(self.problems(ALERT_EMAIL="", FRONTEND_CONFIRM_URL="")), 2)
+
+    def test_empty_values_and_those_of_the_example(self):
+        for name, value in [
+            ("TWILIO_ACCOUNT_SID", ""), ("TWILIO_AUTH_TOKEN", ""), ("TWILIO_FROM_NUMBER", ""),
+            ("EMAIL_HOST", ""), ("EMAIL_HOST", "smtp.example.com"), ("ALERT_EMAIL", "office@example.com"),
+            ("DEFAULT_FROM_EMAIL", ""),
+        ]:
+            with self.subTest(name, value=value):
+                [problem] = self.problems(**{name: value})
+                self.assertIsInstance(problem, Error)
+                self.assertEqual(problem.id, f"booking.{name}")
+        for name, value in [
+            ("EMAIL_HOST", "localhost"), ("EMAIL_HOST_USER", ""), ("EMAIL_HOST_PASSWORD", ""),
+            ("COMPANY_REVIEW_EMAIL", "office@example.com"),
+        ]:
+            with self.subTest(name, value=value):
+                [problem] = self.problems(**{name: value})
+                self.assertIsInstance(problem, Warning)
+
+    def test_domain(self):
+        for hosts in ([], ["localhost"], ["app.example.com"]):
+            self.assertEqual([p.id for p in self.problems(ALLOWED_HOSTS=hosts)], ["booking.DJANGO_ALLOWED_HOSTS"])
+        self.assertEqual(self.problems(ALLOWED_HOSTS=[".booking.test"]), [])
+
+    def test_database_password(self):
+        database = settings.DATABASES["default"]
+        with patch.dict(database, {"PASSWORD": "", "HOST": "127.0.0.1"}):
+            self.assertEqual([p.id for p in self.problems()], ["booking.DB_PASSWORD"])
+        with patch.dict(database, {"PASSWORD": "", "HOST": ""}):
+            self.assertEqual(self.problems(), [])

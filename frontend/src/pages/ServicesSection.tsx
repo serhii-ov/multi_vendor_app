@@ -2,16 +2,18 @@ import { useState, type SubmitEvent } from "react";
 import { Link } from "react-router";
 import { formatDuration, formatPrice } from "../format";
 import { WITHOUT_CENTS } from "../options";
-import { ErrorMessage, Field, LoadStatus, text, TextAreaField, useAction, useLoad } from "../ui";
-import { vendorsApi, type Member, type Membership, type Service, type ServiceInput } from "../vendorsApi";
+import { ErrorMessage, Field, LoadStatus, SelectField, text, TextAreaField, useAction, useLoad } from "../ui";
+import { vendorsApi, type Category, type Member, type Membership, type Service, type ServiceInput } from "../vendorsApi";
 
 /** What the business offers. The whole team sees it; the owner and admins edit it. */
 export function ServicesSection({ me }: { me: Membership }) {
   const vendorId = me.vendor.id;
   const isManager = me.role !== "staff";
   const { data, error, setData, reload } = useLoad(async () => {
-    const [services, members] = await Promise.all([vendorsApi.services(vendorId), vendorsApi.members(vendorId)]);
-    return { services, members };
+    const [services, members, categories] = await Promise.all([
+      vendorsApi.services(vendorId), vendorsApi.members(vendorId), vendorsApi.categories(),
+    ]);
+    return { services, members, categories };
   });
   const [adding, setAdding] = useState(false);
 
@@ -27,11 +29,13 @@ export function ServicesSection({ me }: { me: Membership }) {
           <ul className="list">
             {data.services.map((service) => (
               <ServiceItem key={service.id} me={me} service={service} members={data.members}
+                categories={data.categories}
                 onChanged={(changed) => change((all) => all.map((s) => (s.id === changed.id ? changed : s)))} />
             ))}
           </ul>
           {isManager && (adding ? (
-            <ServiceForm currency={me.vendor.currency} members={data.members} onCancel={() => setAdding(false)}
+            <ServiceForm currency={me.vendor.currency} members={data.members} categories={data.categories}
+              onCancel={() => setAdding(false)}
               onSave={async (input) => {
                 const service = await vendorsApi.createService(vendorId, input);
                 change((all) => [...all, service]);
@@ -46,10 +50,11 @@ export function ServicesSection({ me }: { me: Membership }) {
   );
 }
 
-function ServiceItem({ me, service, members, onChanged }: {
+function ServiceItem({ me, service, members, categories, onChanged }: {
   me: Membership;
   service: Service;
   members: Member[];
+  categories: Category[];
   onChanged: (service: Service) => void;
 }) {
   const { pending, error, run } = useAction();
@@ -64,7 +69,7 @@ function ServiceItem({ me, service, members, onChanged }: {
         <div className="grow">
           <strong>{service.name}</strong>
           <p className="muted">
-            {formatDuration(service.duration_minutes)}
+            {service.category && `${service.category} · `}{formatDuration(service.duration_minutes)}
             {service.break_minutes > 0 && ` + ${formatDuration(service.break_minutes)} break`} · {formatPrice(service.price, me.vendor.currency)}
           </p>
           {service.description && <p className="pre-line">{service.description}</p>}
@@ -88,7 +93,7 @@ function ServiceItem({ me, service, members, onChanged }: {
       )}
       <ErrorMessage error={error} />
       {editing && (
-        <ServiceForm service={service} currency={me.vendor.currency} members={members}
+        <ServiceForm service={service} currency={me.vendor.currency} members={members} categories={categories}
           onCancel={() => setEditing(false)}
           onSave={async (input) => {
             await update(input);
@@ -122,10 +127,11 @@ function MissingHours({ me, service, members }: { me: Membership; service: Servi
 }
 
 /** Creates a service, or edits `service` if it is given. */
-function ServiceForm({ service, currency, members, onSave, onCancel }: {
+function ServiceForm({ service, currency, members, categories, onSave, onCancel }: {
   service?: Service;
   currency: string;
   members: Member[];
+  categories: Category[];
   onSave: (input: ServiceInput) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -141,6 +147,7 @@ function ServiceForm({ service, currency, members, onSave, onCancel }: {
     void run(() => onSave({
       name: text(form, "name"),
       description: text(form, "description"),
+      category_id: text(form, "category_id") || null,
       duration_minutes: text(form, "duration_minutes"),
       break_minutes: text(form, "break_minutes") || "0",
       price: text(form, "price"),
@@ -154,6 +161,15 @@ function ServiceForm({ service, currency, members, onSave, onCancel }: {
       <Field label="Name" name="name" maxLength={150} autoFocus defaultValue={service?.name} error={errors.name} />
       <TextAreaField label="Description (optional)" name="description" maxLength={2000}
         defaultValue={service?.description} error={errors.description} />
+      {categories.length > 0 && (
+        <SelectField label="Category (optional)" name="category_id" defaultValue={service?.category_id ?? ""}
+          error={errors.category_id} options={[
+            ["", "No category"],
+            ...categories.flatMap(({ id, name, subcategories }): [string, string][] => [
+              [id, name], ...subcategories.map((sub): [string, string] => [sub.id, `${name} › ${sub.name}`]),
+            ]),
+          ]} />
+      )}
       <div className="row">
         <Field label="Duration in minutes" name="duration_minutes" type="number" min={5} max={1440}
           defaultValue={service?.duration_minutes} error={errors.duration_minutes} />
