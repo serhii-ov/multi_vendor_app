@@ -31,6 +31,7 @@ export interface VendorBooking extends Booking {
   customer_name: string;
   customer_phone: string | null; // hidden once the time is over
   outside_work_time: boolean; // the person now has time off or other hours
+  no_longer_provides: boolean; // the person was taken off the service
 }
 
 export interface BookingInput {

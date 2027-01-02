@@ -46,6 +46,7 @@ class ServiceTests(ServiceTestCase):
         for field, values in {
             "name": ["", "evil.com", "x" * 151],
             "duration_minutes": [0, 4, 1441, -5, "x"],
+            "break_minutes": [-1, 241, "x"],
             "price": ["-1", "1.234", "x", "123456789.00"],
             "provider_ids": [["x"], "x"],
         }.items():
@@ -58,7 +59,8 @@ class ServiceTests(ServiceTestCase):
         self.assertFalse(Service.objects.exists())
 
     def test_database_rejects_impossible_values(self):
-        for values in ({"duration_minutes": 0, "price": 1}, {"duration_minutes": 30, "price": -1}):
+        for values in ({"duration_minutes": 0, "price": 1}, {"duration_minutes": 30, "price": -1},
+                       {"duration_minutes": 30, "price": 1, "break_minutes": 241}):
             with self.assertRaises(IntegrityError), transaction.atomic():
                 Service.objects.create(vendor=self.vendor, name="X", **values)
 

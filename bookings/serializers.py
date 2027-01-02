@@ -60,9 +60,15 @@ class VendorBookingSerializer(serializers.ModelSerializer):
         read_only=True, help_text="The person now has time off or other hours. Decide what to do.",
     )
 
+    no_longer_provides = serializers.BooleanField(
+        read_only=True, help_text="The person was taken off this service after it was booked.",
+    )
+
     class Meta:
         model = Booking
-        fields = [*COMMON, "customer_name", "customer_phone", "outside_work_time"]
+        fields = [
+            *COMMON, "customer_name", "customer_phone", "outside_work_time", "no_longer_provides",
+        ]
         read_only_fields = fields
 
     def get_customer_phone(self, booking) -> str | None:

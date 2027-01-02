@@ -62,7 +62,8 @@ function ServiceItem({ me, service, members, onChanged }: {
         <div className="grow">
           <strong>{service.name}</strong>
           <p className="muted">
-            {formatDuration(service.duration_minutes)} · {formatPrice(service.price, me.vendor.currency)}
+            {formatDuration(service.duration_minutes)}
+            {service.break_minutes > 0 && ` + ${formatDuration(service.break_minutes)} break`} · {formatPrice(service.price, me.vendor.currency)}
           </p>
           {service.description && <p className="pre-line">{service.description}</p>}
           <p className="muted">
@@ -115,6 +116,7 @@ function ServiceForm({ service, currency, members, onSave, onCancel }: {
       name: text(form, "name"),
       description: text(form, "description"),
       duration_minutes: text(form, "duration_minutes"),
+      break_minutes: text(form, "break_minutes") || "0",
       price: text(form, "price"),
       provider_ids: form.getAll("provider_ids").map(String),
     }));
@@ -129,6 +131,9 @@ function ServiceForm({ service, currency, members, onSave, onCancel }: {
       <div className="row">
         <Field label="Duration in minutes" name="duration_minutes" type="number" min={5} max={1440}
           defaultValue={service?.duration_minutes} error={errors.duration_minutes} />
+        <Field label="Break after it, in minutes (optional)" name="break_minutes" type="number" min={0} max={240}
+          required={false} hint="For example for cleaning. Customers do not see it."
+          defaultValue={service?.break_minutes || ""} error={errors.break_minutes} />
         <Field label={`Price (${currency})`} name="price" type="number" min={0} max={99999999.99} step={0.01}
           defaultValue={service?.price} error={errors.price} />
       </div>

@@ -49,6 +49,9 @@ class Booking(models.Model):
     )
     starts_at = models.DateTimeField()
     ends_at = models.DateTimeField()
+    blocked_until = models.DateTimeField(
+        help_text=_("The end and the break after it. Nobody else can book the person until then."),
+    )
     service_name = models.CharField(max_length=150)
     price = models.DecimalField(max_digits=10, decimal_places=2)
     currency = models.CharField(max_length=3)
@@ -65,11 +68,13 @@ class Booking(models.Model):
         ]
         constraints = [
             models.CheckConstraint(condition=Q(ends_at__gt=F("starts_at")), name="bookings_end_after_start"),
+            models.CheckConstraint(
+                condition=Q(blocked_until__gte=F("ends_at")), name="bookings_blocked_after_end"),
             ExclusionConstraint(
                 name="bookings_no_double_booking",
                 expressions=[
                     ("provider", RangeOperators.EQUAL),
-                    (TsTzRange("starts_at", "ends_at"), RangeOperators.OVERLAPS),
+                    (TsTzRange("starts_at", "blocked_until"), RangeOperators.OVERLAPS),
                 ],
                 condition=~Q(status="cancelled"),
             ),

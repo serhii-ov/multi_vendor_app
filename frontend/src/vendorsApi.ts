@@ -71,6 +71,7 @@ export interface Service {
   name: string;
   description: string;
   duration_minutes: number;
+  break_minutes: number; // before the next booking; customers do not see it
   price: string; // "500.00", in the currency of the business
   provider_ids: string[]; // ids of members
   is_hidden: boolean;
@@ -79,11 +80,14 @@ export interface Service {
 
 /** The numbers are sent as typed: the backend checks them. */
 export type ServiceInput =
-  Pick<Service, "name" | "description" | "price" | "provider_ids"> & { duration_minutes: string };
+  Pick<Service, "name" | "description" | "price" | "provider_ids"> & {
+    duration_minutes: string;
+    break_minutes: string;
+  };
 
 /** What anyone sees of a business, without logging in. */
 export interface PublicVendor extends Omit<Vendor, "created_at"> {
-  services: Omit<Service, "is_hidden" | "created_at">[];
+  services: Omit<Service, "break_minutes" | "is_hidden" | "created_at">[];
   staff: Pick<Member, "id" | "full_name" | "avatar" | "job_title">[]; // who can be booked
 }
 

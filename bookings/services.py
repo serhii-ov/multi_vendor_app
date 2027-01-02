@@ -38,9 +38,11 @@ def create_booking(customer, service: Service, starts_at: datetime, member_id=No
                     "price_changed", status.HTTP_409_CONFLICT,
                 )
             provider = _choose_provider(service, starts_at, member_id)
+            ends_at = starts_at + timedelta(minutes=service.duration_minutes)
             booking = Booking.objects.create(
                 vendor=service.vendor, service=service, customer=customer, provider=provider,
-                starts_at=starts_at, ends_at=starts_at + timedelta(minutes=service.duration_minutes),
+                starts_at=starts_at, ends_at=ends_at,
+                blocked_until=ends_at + timedelta(minutes=service.break_minutes),
                 service_name=service.name, price=service.price, currency=service.vendor.currency,
             )
             send_created(booking)
@@ -191,20 +193,27 @@ def list_bookings(bookings, upcoming: bool):
 
 def mark_conflicts(vendor: Vendor, bookings: list[Booking]) -> None:
     """
-    Sets `outside_work_time` on each: time off or new hours do not cancel bookings, so the
-    business must see which ones are affected and decide.
+    Sets `outside_work_time` and `no_longer_provides` on each. Time off, new hours or a new
+    choice of who provides a service do not cancel bookings, so the business must see which
+    ones are affected and decide.
     """
     members = {
         m.user_id: m for m in VendorMember.objects.filter(
             vendor=vendor, user__in={b.provider_id for b in bookings}
         ).prefetch_related("working_hours", "time_off")
     }
+    provides = set(Service.providers.through.objects.filter(
+        service__in={b.service_id for b in bookings}
+    ).values_list("service_id", "vendormember__user_id"))
     now = timezone.now()
     for booking in bookings:
         member = members.get(booking.provider_id)
+        is_upcoming = booking.status == Status.CONFIRMED and booking.ends_at > now
+        booking.no_longer_provides = (
+            is_upcoming and (booking.service_id, booking.provider_id) not in provides
+        )
         booking.outside_work_time = (
-            booking.status == Status.CONFIRMED and booking.ends_at > now
-            and not (member and works_at(member, booking.starts_at, booking.ends_at, vendor.timezone))
+            is_upcoming and not (member and works_at(member, booking.starts_at, booking.ends_at, vendor.timezone))
         )
 
 

@@ -12,8 +12,8 @@ class ServiceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Service
         fields = [
-            "id", "name", "description", "duration_minutes", "price", "provider_ids",
-            "is_hidden", "created_at",
+            "id", "name", "description", "duration_minutes", "break_minutes", "price",
+            "provider_ids", "is_hidden", "created_at",
         ]
         read_only_fields = ["id", "created_at"]
 

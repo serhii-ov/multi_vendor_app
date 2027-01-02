@@ -11,7 +11,7 @@ from vendors.services import VendorError
 
 from .models import Service
 
-EDITABLE = ("name", "description", "duration_minutes", "price")
+EDITABLE = ("name", "description", "duration_minutes", "break_minutes", "price")
 
 
 def services_for(member: VendorMember)-> list[Service] | None:
@@ -80,6 +80,7 @@ def export_services(vendor: Vendor) -> list[dict]:
             "name": service.name,
             "description": service.description,
             "duration_minutes": service.duration_minutes,
+            "break_minutes": service.break_minutes,
             "price": service.price,
             "is_hidden": service.is_hidden,
             "created_at": service.created_at,

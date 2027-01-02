@@ -62,6 +62,12 @@ function Item({ me, booking, onChanged }: {
           {booking.provider_name} has time off or other working hours then. Call the customer or cancel the booking.
         </p>
       )}
+      {booking.no_longer_provides && (
+        <p className="message error">
+          {booking.provider_name} no longer provides this service. If they cannot do it this time, call
+          the customer or cancel the booking.
+        </p>
+      )}
       {booking.status === "confirmed" && (
         <div className="actions">
           {begun && (

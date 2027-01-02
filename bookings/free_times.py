@@ -40,10 +40,11 @@ def free_times(service: Service, day: date) -> list[dict]:
     now = timezone.now()
     day_start, day_end = _moment(day, MIDNIGHT, zone), _moment(day + DAY, MIDNIGHT, zone)
     length = timedelta(minutes=service.duration_minutes)
+    pause = timedelta(minutes=service.break_minutes)
 
     found: dict[datetime, list] = {}
-    for member in _providers(service, day, day_start, day_end + length):
-        free = _subtract(_working_spans(member, day, zone), _busy_spans(member))
+    for member in _providers(service, day, day_start, day_end + length + pause):
+        free = _subtract(_working_spans(member, day, zone), _busy_spans(member, pause))
         for start in _starts(free, length):
             if start > now and day_start <= start < day_end:
                 found.setdefault(start, []).append(member.pk)
@@ -65,7 +66,7 @@ def _providers(service: Service, day: date, start: datetime, end: datetime):
         Prefetch("time_off", queryset=TimeOff.objects.filter(starts_at__lt=end, ends_at__gt=start)),
         # Of the person, so those in other businesses count too
         Prefetch("user__provided_bookings", queryset=Booking.objects.filter(
-            starts_at__lt=end, ends_at__gt=start).exclude(status=Booking.Status.CANCELLED)),
+            starts_at__lt=end, blocked_until__gt=start).exclude(status=Booking.Status.CANCELLED)),
     )
 
 
@@ -73,9 +74,13 @@ def _time_off_spans(member: VendorMember) -> list[Span]:
     return sorted((off.starts_at, off.ends_at) for off in member.time_off.all())
 
 
-def _busy_spans(member: VendorMember) -> list[Span]:
-    """When the member cannot be booked, sorted."""
-    booked = ((b.starts_at, b.ends_at) for b in member.user.provided_bookings.all())
+def _busy_spans(member: VendorMember, pause: timedelta) -> list[Span]:
+    """
+    When the member cannot be booked, sorted. A service with a break of `pause` must also end
+    that long before the next booking. Breaks only separate bookings: they may lie outside
+    the working hours.
+    """
+    booked = ((b.starts_at - pause, b.blocked_until) for b in member.user.provided_bookings.all())
     return sorted([*_time_off_spans(member), *booked])
 
 

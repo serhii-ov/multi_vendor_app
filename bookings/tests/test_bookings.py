@@ -148,11 +148,75 @@ class CreateTests(BookingTestCase):
         booking._state.adding = True
         booking.starts_at += timedelta(minutes=30)
         booking.ends_at += timedelta(minutes=30)
+        booking.blocked_until = booking.ends_at
         with self.assertRaises(IntegrityError), transaction.atomic():
             booking.save()
         booking.starts_at += timedelta(minutes=30)
         booking.ends_at += timedelta(minutes=30)
+        booking.blocked_until = booking.ends_at
         booking.save()  # begins when the first one ends
+
+
+class BreakTests(BookingTestCase):
+    """The staff member works 09:00-12:00."""
+
+    def setUp(self):
+        super().setUp()
+        self.clean = self.make(60, self.staff_member, break_minutes=30)
+
+    def test_break_after_a_booking(self):
+        booking = self.booked("09:00", service=self.clean)
+        self.assertEqual((booking.ends_at - booking.starts_at, booking.blocked_until - booking.ends_at),
+                         (timedelta(minutes=60), timedelta(minutes=30)))
+        self.assertEqual(self.times(), ["10:30", "10:45", "11:00"])  # also for other services
+        self.assertRefused(self.book("10:00"), "not_free")
+        self.booked("10:30")
+
+    def test_break_before_the_next_booking(self):
+        self.booked("10:30")  # a service without a break
+        self.assertEqual(self.times(service=self.clean), ["09:00"])
+        self.assertEqual(self.times(), ["09:00", "09:15", "09:30"])
+        self.assertRefused(self.book("09:15", service=self.clean), "not_free")
+        self.booked("09:00", service=self.clean)
+
+    def test_break_may_be_after_work(self):
+        self.assertEqual(self.times(service=self.clean)[-1], "11:00")
+        self.assertFalse(self.listed(self.owner).data["results"])
+        self.booked("11:00", service=self.clean)
+        self.assertFalse(self.listed(self.owner).data["results"][0]["outside_work_time"])
+
+    def test_break_over_midnight(self):
+        self.work(0, "22:00", "00:00")
+        self.work(1, "00:00", "02:00")
+        self.booked("23:00", service=self.clean)
+        self.assertEqual(self.times("2027-01-05")[0], "00:30")
+        self.booked("01:00", day="2027-01-05")
+        self.assertNotIn("23:45", self.times())
+
+    def test_new_break_does_not_change_bookings(self):
+        booking = self.booked("09:00", service=self.clean)
+        self.edit(self.clean.pk, break_minutes=0)
+        booking.refresh_from_db()
+        self.assertEqual(booking.blocked_until - booking.ends_at, timedelta(minutes=30))
+
+    def test_cancelling_frees_the_break(self):
+        self.cancel(self.booked("09:00", service=self.clean))
+        self.assertEqual(self.times()[0], "09:00")
+
+    def test_database_keeps_the_break(self):
+        booking = self.booked("09:00", service=self.clean)
+        booking.pk = None
+        booking._state.adding = True
+        booking.starts_at = booking.ends_at
+        booking.ends_at = booking.blocked_until = booking.starts_at + timedelta(minutes=15)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            booking.save()
+
+    def test_customers_do_not_see_it(self):
+        self.client.force_authenticate(None)
+        page = self.client.get(reverse("public-vendor", args=[self.vendor.pk])).content.decode()
+        self.assertNotIn("break", page)
+        self.assertNotIn("blocked", str(self.book("09:00", service=self.clean).data))
 
 
 class CancelTests(BookingTestCase):
@@ -226,11 +290,25 @@ class BusinessListTests(BookingTestCase):
         booking.refresh_from_db()
         self.assertEqual(booking.status, "confirmed")
 
+    def test_person_taken_off_the_service(self):
+        booking = self.booked()
+        flag = lambda when="upcoming": self.listed(self.owner, when).data["results"][0]["no_longer_provides"]
+        self.assertFalse(flag())
+        self.edit(self.service.pk, provider_ids=[self.owner_member.pk])
+        self.assertTrue(flag())
+        booking.refresh_from_db()
+        self.assertEqual((booking.status, booking.provider), ("confirmed", self.staff))
+        self.edit(self.service.pk, is_hidden=True, provider_ids=[self.staff_member.pk])
+        self.assertFalse(flag())  # hiding the service alone is no reason to act
+        self.edit(self.service.pk, provider_ids=[])
+        self.set_status(booking, "cancelled")
+        self.assertFalse(flag("past"))
+
     def test_does_not_query_per_booking(self):
         def queries():
             self.client.force_authenticate(self.owner)
-            # membership, count, bookings, members, hours, time off
-            with self.assertNumQueries(6):
+            # membership, count, bookings, members, hours, time off, who provides what
+            with self.assertNumQueries(7):
                 self.client.get(reverse("vendor-bookings", args=[self.vendor.pk]))
         for clock in ("09:00", "10:00", "11:00"):
             self.booked(clock)
