@@ -1,0 +1,7 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hi {{ first_name }},{% endblocktranslate %}
+
+{% blocktranslate with name=vendor.name %}{{ customer }} has booked you at {{ name }}.{% endblocktranslate %}
+
+{% include "bookings/emails/_details.txt" %}
+{% translate "You can see the customer's phone number, or cancel, under \"Bookings\" on the page of the business." %}
+{% endautoescape %}

@@ -1,0 +1,2 @@
+{% load i18n %}{% blocktranslate with service=booking.service_name %}Service: {{ service }}{% endblocktranslate %}
+{% blocktranslate with timezone=vendor.timezone %}Time: {{ when }} (time zone: {{ timezone }}){% endblocktranslate %}

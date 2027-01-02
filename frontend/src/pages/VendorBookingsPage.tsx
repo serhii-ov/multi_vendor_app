@@ -77,7 +77,7 @@ function Item({ me, booking, onChanged }: {
             </>
           )}
           <button className="secondary" disabled={pending}
-            onClick={() => change("cancelled", `Cancel the booking of ${booking.customer_name} on ${when}? Please tell them yourself.`)}>
+            onClick={() => change("cancelled", `Cancel the booking of ${booking.customer_name} on ${when}? We email them.`)}>
             Cancel booking
           </button>
         </div>

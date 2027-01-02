@@ -31,7 +31,7 @@ export function FreeTimes({ vendor, service, providers }: Props) {
           <strong>Booked:</strong> {booked.service_name} with {booked.provider_name}
           , {formatInZone(booked.starts_at, vendor.timezone)} ({vendor.timezone}).
         </p>
-        <p><Link to="/bookings">My bookings</Link></p>
+        <p>We have emailed you the details. You can cancel under <Link to="/bookings">My bookings</Link>.</p>
       </div>
     );
   }

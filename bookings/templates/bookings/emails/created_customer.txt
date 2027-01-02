@@ -1,0 +1,11 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hi {{ first_name }},{% endblocktranslate %}
+
+{% blocktranslate with name=vendor.name %}Your booking at {{ name }} is confirmed.{% endblocktranslate %}
+
+{% include "bookings/emails/_details.txt" %}{% blocktranslate %}With: {{ provider }}{% endblocktranslate %}
+{% blocktranslate with price=booking.price currency=booking.currency %}Price: {{ price }} {{ currency }}, paid at the business{% endblocktranslate %}
+{% if vendor.phone_number %}{% blocktranslate with phone=vendor.phone_number %}Phone: {{ phone }}{% endblocktranslate %}
+{% endif %}{% if vendor.email %}{% blocktranslate with email=vendor.email %}Email: {{ email }}{% endblocktranslate %}
+{% endif %}
+{% translate "If you cannot come, please cancel under \"My bookings\" before it begins." %}
+{% endautoescape %}

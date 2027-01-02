@@ -16,6 +16,7 @@ from services.public import bookable_members
 from vendors.models import Vendor, VendorMember
 from vendors.services import VendorError
 
+from .emails import send_cancelled, send_created
 from .free_times import MAX_DAYS_AHEAD, free_times, works_at
 from .models import Booking
 
@@ -37,11 +38,13 @@ def create_booking(customer, service: Service, starts_at: datetime, member_id=No
                     "price_changed", status.HTTP_409_CONFLICT,
                 )
             provider = _choose_provider(service, starts_at, member_id)
-            return Booking.objects.create(
+            booking = Booking.objects.create(
                 vendor=service.vendor, service=service, customer=customer, provider=provider,
                 starts_at=starts_at, ends_at=starts_at + timedelta(minutes=service.duration_minutes),
                 service_name=service.name, price=service.price, currency=service.vendor.currency,
             )
+            send_created(booking)
+            return booking
     except IntegrityError as exc:
         # The database has the last word, should the locks ever miss something.
         if "bookings_no_double_booking" in str(exc):
@@ -139,6 +142,7 @@ def _lock_confirmed(booking: Booking) -> Booking:
 
 
 def _cancel(booking: Booking, side: str, actor=None) -> Booking:
+    """`actor` is the member of the team who does it, if any."""
     booking.status = Status.CANCELLED
     booking.cancelled_by = side
     booking.cancelled_at = timezone.now()
@@ -148,6 +152,7 @@ def _cancel(booking: Booking, side: str, actor=None) -> Booking:
             Action.BOOKING_CANCELLED, vendor=booking.vendor, actor=actor, target=booking.customer,
             name=booking.service_name, starts_at=booking.starts_at.isoformat(),
         )
+    send_cancelled(booking, actor)
     return booking
 
 
@@ -158,7 +163,8 @@ def future_bookings():
 
 def cancel_all(bookings, side: str, actor=None) -> None:
     """Call inside transaction.atomic()."""
-    bookings = bookings.select_for_update(of=("self",), no_key=True).select_related("vendor", "customer")
+    bookings = bookings.select_for_update(of=("self",), no_key=True).select_related(
+        "vendor", "customer", "provider")
     for booking in bookings.order_by("pk"):
         _cancel(booking, side, actor)
 

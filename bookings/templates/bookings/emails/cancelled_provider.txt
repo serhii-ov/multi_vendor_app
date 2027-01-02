@@ -1,0 +1,5 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hi {{ first_name }},{% endblocktranslate %}
+
+{% if booking.cancelled_by == "customer" %}{% blocktranslate with name=vendor.name %}{{ customer }} has cancelled the booking with you at {{ name }}.{% endblocktranslate %}{% elif vendor.is_active %}{% blocktranslate with name=vendor.name %}{{ name }} has cancelled the booking of {{ customer }} with you.{% endblocktranslate %}{% else %}{% blocktranslate with name=vendor.name %}{{ name }} has closed, so the booking of {{ customer }} with you is cancelled.{% endblocktranslate %}{% endif %}
+
+{% include "bookings/emails/_details.txt" %}{% endautoescape %}
