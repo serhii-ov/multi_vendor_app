@@ -30,8 +30,12 @@ FIELDS = {  # the value, and whether it is confirmed
 }
 
 
-def start_contact_change(user, kind: str, new_value: str) -> None:
-    """Send a code to the new, normalized address or number. Check the password before."""
+def start_contact_change(user, kind: str, new_value: str) -> dict:
+    """
+    Send a code to the new, normalized address or number. Check the password before.
+
+    Returns the message with the code: only for demonstrations, see DEMO_MESSAGES.
+    """
     _ensure_free(user, kind, new_value)
     now = timezone.now()
     with transaction.atomic():
@@ -47,9 +51,9 @@ def start_contact_change(user, kind: str, new_value: str) -> None:
         change.attempts = 0
         change.save()
         if kind == Kind.PHONE:
-            _send_sms(new_value, code)
+            text = _send_sms(new_value, code)
         else:
-            _send_email(user, new_value, code)
+            text = _send_email(user, new_value, code)
             if is_new:  # the owner of the account can still stop it
                 transaction.on_commit(
                     lambda: send_user_mail(
@@ -57,6 +61,7 @@ def start_contact_change(user, kind: str, new_value: str) -> None:
                     ),
                     robust=True,
                 )
+    return {"text": text, "link": None}
 
 
 def confirm_contact_change(user, kind: str, code: str):
@@ -169,7 +174,7 @@ def _minutes() -> int:
     return int(conf("PHONE_CODE_TTL").total_seconds() // 60)
 
 
-def _send_sms(phone_number: str, code: str) -> None:
+def _send_sms(phone_number: str, code: str) -> str:
     count_sms(phone_number)
     body = _("Your verification code is %(code)s. It expires in %(m)d minutes.") % {
         "code": code, "m": _minutes(),
@@ -181,10 +186,13 @@ def _send_sms(phone_number: str, code: str) -> None:
             _("We could not send an SMS to this number. Check it and try again."),
             "sms_failed", status.HTTP_502_BAD_GATEWAY,
         )
+    return body
 
 
-def _send_email(user, address: str, code: str) -> None:
-    send_user_mail(
-        user, _("Confirm your new email address"), "email_change_code",
+def _send_email(user, address: str, code: str) -> str:
+    subject = _("Confirm your new email address")
+    body = send_user_mail(
+        user, subject, "email_change_code",
         {"code": code, "minutes": _minutes()}, to=address,
     )
+    return f"{subject}\n\n{body.strip()}"

@@ -20,6 +20,12 @@ export interface User {
   created_at: string;
 }
 
+/** An SMS or email that was just sent, if the backend runs with DEMO_MESSAGES. */
+export interface DemoMessage {
+  text: string;
+  link: string | null;
+}
+
 export interface Registration {
   registration_id: string;
   status: "awaiting_phone" | "awaiting_email" | "completed";
@@ -27,8 +33,7 @@ export interface Registration {
   phone_number: string; // masked by the backend
   phone_code_expires_at: string | null;
   expires_at: string;
-  /** What was just sent, if the backend runs with DEMO_MESSAGES. */
-  demo_message?: { text: string; link: string | null } | null;
+  demo_message?: DemoMessage | null;
 }
 
 export interface RegisterInput {
@@ -268,11 +273,11 @@ export const api = {
   me: () => sendAuthed<User>("/auth/me/"),
   updateMe: (input: ProfileInput) => sendAuthed<User>("/auth/me/", { method: "PATCH", json: input }),
   changeEmail: (email: string, password: string) =>
-    sendAuthed<null>("/auth/me/email/", { method: "POST", json: { email, password } }),
+    sendAuthed<DemoMessage | null>("/auth/me/email/", { method: "POST", json: { email, password } }),
   confirmNewEmail: (code: string) =>
     sendAuthed<User>("/auth/me/email/confirm/", { method: "POST", json: { code } }),
   changePhone: (phone_number: string, password: string) =>
-    sendAuthed<null>("/auth/me/phone/", { method: "POST", json: { phone_number, password } }),
+    sendAuthed<DemoMessage | null>("/auth/me/phone/", { method: "POST", json: { phone_number, password } }),
   confirmNewPhone: (code: string) =>
     sendAuthed<User>("/auth/me/phone/confirm/", { method: "POST", json: { code } }),
   uploadAvatar: async (file: File) => {

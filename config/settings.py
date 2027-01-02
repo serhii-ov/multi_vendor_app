@@ -210,8 +210,8 @@ DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@localhost")
 # Gets an email when a company is waiting for review in the admin site. Empty: no email.
 COMPANY_REVIEW_EMAIL = os.getenv("COMPANY_REVIEW_EMAIL", "")
 
-# For demonstrations: the sign-up page shows the SMS code and the email link itself. Anyone could
-# then sign up with a phone number or email that is not theirs, so it never works in production.
+# For demonstrations: the sign-up and profile pages show the SMS codes and emails themselves.
+# Anyone could then use a phone number or email that is not theirs, so it never works in production.
 DEMO_MESSAGES = DEBUG and env_bool("DEMO_MESSAGES")
 
 SMS_BACKEND = os.getenv("SMS_BACKEND", "users.sms.ConsoleSMSBackend")

@@ -21,6 +21,7 @@ NEW_EMAIL, NEW_PHONE = "new@example.com", "+380501234567"
 
 @override_settings(
     SMS_BACKEND="users.sms.LocMemSMSBackend",
+    DEMO_MESSAGES=False,
     PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"],
 )
 class ContactChangeTests(APITestCase):
@@ -104,6 +105,19 @@ class ContactChangeTests(APITestCase):
         with mock.patch("users.services.contact_change.send_sms", side_effect=sms.SMSDeliveryError):
             self.assertCode(self.start_phone(), 502, "sms_failed")
         self.assertEqual(self.start_phone().status_code, 204)
+
+    # -- demonstration mode --------------------------------------------------- #
+    def test_messages_are_not_in_the_response(self):
+        for res in (self.start_email(), self.start_phone()):
+            self.assertEqual((res.status_code, res.content), (204, b""))
+
+    @override_settings(DEMO_MESSAGES=True)
+    def test_demo_shows_the_messages(self):
+        res = self.start_email()
+        self.assertEqual(res.status_code, 200)
+        self.assertIn(self.emailed_code(), res.data["text"])
+        res = self.start_phone()
+        self.assertEqual((res.status_code, res.data["text"]), (200, sms.outbox[-1]["body"]))
 
     # -- what is refused --------------------------------------------------------- #
     def test_password_and_login_are_required(self):

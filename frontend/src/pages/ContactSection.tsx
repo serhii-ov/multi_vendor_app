@@ -1,8 +1,8 @@
 /** Part of the profile page: changing the email or phone number, confirmed with a code. */
 import { useState, type SubmitEvent } from "react";
-import { api, type User } from "../api";
+import { api, type DemoMessage, type User } from "../api";
 import { useAuth } from "../auth";
-import { ErrorMessage, Field, Resend, text, useAction } from "../ui";
+import { DemoBox, ErrorMessage, Field, Resend, text, useAction } from "../ui";
 
 type Kind = "email" | "phone";
 
@@ -47,11 +47,13 @@ function ChangeForm({ kind, onCancel, onSaved }: { kind: Kind; onCancel: () => v
   const { pending, error, run } = useAction();
   // The password is kept only while this form is open, to send the code again.
   const [sent, setSent] = useState<{ value: string; password: string } | null>(null);
+  const [demo, setDemo] = useState<DemoMessage | null>(null);
   const isEmail = kind === "email";
   const errors = error?.fields ?? {};
 
-  const sendCode = (value: string, password: string) =>
-    isEmail ? api.changeEmail(value, password) : api.changePhone(value, password);
+  async function sendCode(value: string, password: string) {
+    setDemo(await (isEmail ? api.changeEmail(value, password) : api.changePhone(value, password)));
+  }
 
   function start(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -76,6 +78,7 @@ function ChangeForm({ kind, onCancel, onSaved }: { kind: Kind; onCancel: () => v
     return (
       <>
         <p>Enter the 6-digit code we sent to <strong>{sent.value}</strong>.</p>
+        <DemoBox kind={isEmail ? "email" : "SMS"} to={sent.value} message={demo} />
         <ErrorMessage error={error} />
         <form key="code" onSubmit={confirm}>
           <Field label="Code" name="code" inputMode="numeric" autoComplete="one-time-code" autoFocus
@@ -86,7 +89,7 @@ function ChangeForm({ kind, onCancel, onSaved }: { kind: Kind; onCancel: () => v
           </div>
         </form>
         <Resend label="Send a new code"
-          action={async () => { await sendCode(sent.value, sent.password); }} />
+          action={() => sendCode(sent.value, sent.password)} />
       </>
     );
   }

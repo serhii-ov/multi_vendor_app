@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import transaction
 from django.utils.translation import gettext as _
 from drf_spectacular.types import OpenApiTypes
@@ -21,6 +22,7 @@ from .serializers import (
     ConfirmEmailSerializer,
     ContactCodeSerializer,
     DeleteAccountSerializer,
+    DemoMessageSerializer,
     LoginSerializer,
     PasswordAndCodeSerializer,
     PasswordRequiredSerializer,
@@ -168,6 +170,10 @@ class MeView(generics.RetrieveUpdateAPIView):
         return self.request.user
 
 
+# 200 with the message that was sent, only if settings.DEMO_MESSAGES is on
+contact_change_responses = {204: None, 200: DemoMessageSerializer}
+
+
 class ContactChangeView(ServiceErrorMixin, APIView):
     """Base for changing the email or phone number in two steps."""
 
@@ -179,6 +185,12 @@ class ContactChangeView(ServiceErrorMixin, APIView):
         serializer.is_valid(raise_exception=True)
         return serializer.validated_data
 
+    def start(self, new_value):
+        message = services.start_contact_change(self.request.user, self.kind, new_value)
+        if settings.DEMO_MESSAGES:
+            return Response(DemoMessageSerializer(message).data)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
     def confirm(self):
         code = self.validated(ContactCodeSerializer)["code"]
         user = services.confirm_contact_change(self.request.user, self.kind, code)
@@ -189,12 +201,11 @@ class ChangeEmailView(ContactChangeView):
     throttle_scope = "contact_change"  # limits password guessing with a stolen token
     kind = ContactChange.Kind.EMAIL
 
-    @extend_schema(request=ChangeEmailSerializer, responses={204: None})
+    @extend_schema(request=ChangeEmailSerializer, responses=contact_change_responses)
     def post(self, request):
         """Step 1: send a code to the new address. Repeat it to get a new code."""
         email = self.validated(ChangeEmailSerializer)["email"]
-        services.start_contact_change(request.user, self.kind, email)
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        return self.start(email)
 
 
 class ConfirmNewEmailView(ContactChangeView):
@@ -211,12 +222,11 @@ class ChangePhoneView(ContactChangeView):
     throttle_scope = "contact_change"
     kind = ContactChange.Kind.PHONE
 
-    @extend_schema(request=ChangePhoneSerializer, responses={204: None})
+    @extend_schema(request=ChangePhoneSerializer, responses=contact_change_responses)
     def post(self, request):
         """Step 1: send a code to the new number. Repeat it to get a new code."""
         phone_number = self.validated(ChangePhoneSerializer)["phone_number"]
-        services.start_contact_change(request.user, self.kind, phone_number)
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        return self.start(phone_number)
 
 
 class ConfirmNewPhoneView(ContactChangeView):

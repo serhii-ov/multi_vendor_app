@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { api, type Registration } from "../api";
 import { browserLanguage, browserTimezone, LANGUAGES, TIMEZONES } from "../options";
 import { loadRegistration, saveRegistration } from "../registrationStore";
-import { ErrorMessage, Field, Resend, SelectField, text, useAction } from "../ui";
+import { DemoBox, ErrorMessage, Field, Resend, SelectField, text, useAction } from "../ui";
 
 /** Sign-up steps 1 and 2. Step 3 is the link in the email: ConfirmEmailPage. */
 export function RegisterPage() {
@@ -84,18 +84,6 @@ interface StepProps {
   onRestart: () => void;
 }
 
-/** For demonstrations: shows the SMS or email that would otherwise only reach the phone or inbox. */
-function DemoMessage({ kind, registration }: { kind: string; registration: Registration }) {
-  const message = registration.demo_message;
-  return message && (
-    <div className="message" role="status">
-      <p className="muted">Demo {kind} to {kind === "SMS" ? registration.phone_number : registration.email}</p>
-      <p className="demo-text">{message.text}</p>
-      {message.link && <p><a href={message.link}>Open the confirmation link</a></p>}
-    </div>
-  );
-}
-
 function PhoneStep({ registration, onDone, onRestart }: StepProps) {
   const { pending, error, run } = useAction();
 
@@ -110,7 +98,7 @@ function PhoneStep({ registration, onDone, onRestart }: StepProps) {
       <p className="step">Step 2 of 3</p>
       <h1>Confirm your phone</h1>
       <p>Enter the 6-digit code we sent to <strong>{registration.phone_number}</strong>.</p>
-      <DemoMessage kind="SMS" registration={registration} />
+      <DemoBox kind="SMS" to={registration.phone_number} message={registration.demo_message} />
       <ErrorMessage error={error} />
       <form onSubmit={submit}>
         <Field label="Code" name="code" inputMode="numeric" autoComplete="one-time-code" autoFocus
@@ -133,7 +121,7 @@ function EmailStep({ registration, onDone, onRestart }: StepProps) {
         We sent a link to <strong>{registration.email}</strong>. Open it to finish creating your
         account. It is valid until {new Date(registration.expires_at).toLocaleString("en-GB")}.
       </p>
-      <DemoMessage kind="email" registration={registration} />
+      <DemoBox kind="email" to={registration.email} message={registration.demo_message} />
       <Resend label="Send the email again"
         action={async () => onDone(await api.resendEmail(registration.registration_id))} />
       <button className="link" onClick={onRestart}>Start again with other details</button>

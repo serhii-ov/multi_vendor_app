@@ -1,6 +1,6 @@
 /** Small building blocks shared by the pages. */
 import { useEffect, useId, useState, type ComponentProps, type ReactNode } from "react";
-import { ApiError } from "./api";
+import { ApiError, type DemoMessage } from "./api";
 
 /** Runs an async action while tracking its pending state and error. */
 export function useAction() {
@@ -59,6 +59,18 @@ export function LoadStatus({ error, reload }: { error: ApiError | null; reload: 
 
 export function ErrorMessage({ error }: { error: ApiError | null }) {
   return error && <p className="message error" role="alert">{error.message}</p>;
+}
+
+/** For demonstrations: shows the SMS or email that would otherwise only reach the phone or inbox. */
+export function DemoBox({ kind, to, message }:
+  { kind: "SMS" | "email"; to: string; message?: DemoMessage | null }) {
+  return message && (
+    <div className="message" role="status">
+      <p className="muted">Demo {kind} to {to}</p>
+      <p className="demo-text">{message.text}</p>
+      {message.link && <p><a href={message.link}>Open the confirmation link</a></p>}
+    </div>
+  );
 }
 
 interface FieldProps {
