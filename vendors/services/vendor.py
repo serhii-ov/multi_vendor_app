@@ -30,7 +30,7 @@ def create_vendor(user, data: dict) -> VendorMember:
 def _changes(old: Vendor, new: Vendor) -> dict:
     """{field: [old, new]}, without the values of long or personal fields."""
     changes = {}
-    for field in ("name", "description", "email", "phone_number", "timezone", "currency"):
+    for field in ("name", "description", "email", "phone_number", "address", "timezone", "currency"):
         before, after = getattr(old, field), getattr(new, field)
         if before != after:
             show = field in ("name", "timezone", "currency")
@@ -86,6 +86,7 @@ def close_vendor(vendor: Vendor, actor=None) -> None:
     vendor.is_active = False
     vendor.email = ""
     vendor.phone_number = ""
+    vendor.address = ""
     vendor.save()
     vendor_closing.send(sender=Vendor, vendor=vendor, actor=actor)
     VendorVerification.objects.filter(vendor=vendor).delete()

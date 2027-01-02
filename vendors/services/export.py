@@ -10,7 +10,7 @@ from vendors.signals import vendor_exporting
 from .team import invitations_for, pending_invitations
 
 BUSINESS = [
-    "id", "name", "description", "email", "phone_number", "timezone", "currency", "created_at",
+    "id", "name", "description", "email", "phone_number", "address", "timezone", "currency", "created_at",
 ]
 
 

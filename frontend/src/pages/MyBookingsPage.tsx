@@ -37,6 +37,7 @@ function Item({ booking, onChanged }: { booking: MyBooking; onChanged: (booking:
             {vendor.is_active ? <Link to={`/b/${vendor.id}`}>{vendor.name}</Link> : vendor.name}
             {vendor.phone_number && <> · <a href={`tel:${vendor.phone_number}`}>{vendor.phone_number}</a></>}
           </p>
+          {vendor.address && <p className="muted">{vendor.address}</p>}
         </div>
         <StatusBadge booking={booking} />
       </div>

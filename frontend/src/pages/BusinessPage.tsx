@@ -78,6 +78,7 @@ function Details({ vendor }: { vendor: Vendor }) {
       {vendor.description && <p className="pre-line">{vendor.description}</p>}
       {vendor.email && <p>Email: <a href={`mailto:${vendor.email}`}>{vendor.email}</a></p>}
       {vendor.phone_number && <p>Phone: <a href={`tel:${vendor.phone_number}`}>{vendor.phone_number}</a></p>}
+      {vendor.address && <p className="pre-line">Address: {vendor.address}</p>}
       <p className="muted">Time zone: {vendor.timezone} · Currency: {vendor.currency}</p>
     </>
   );

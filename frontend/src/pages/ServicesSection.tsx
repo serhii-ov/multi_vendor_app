@@ -1,4 +1,5 @@
 import { useState, type SubmitEvent } from "react";
+import { Link } from "react-router";
 import { formatDuration, formatPrice } from "../format";
 import { ErrorMessage, Field, LoadStatus, text, TextAreaField, useAction, useLoad } from "../ui";
 import { vendorsApi, type Member, type Membership, type Service, type ServiceInput } from "../vendorsApi";
@@ -74,6 +75,7 @@ function ServiceItem({ me, service, members, onChanged }: {
         </div>
         {service.is_hidden && <span className="badge">Hidden</span>}
       </div>
+      {!service.is_hidden && <MissingHours me={me} service={service} members={members} />}
       {me.role !== "staff" && !editing && (
         <div className="actions">
           <button className="secondary" disabled={pending} onClick={() => setEditing(true)}>Edit</button>
@@ -93,6 +95,28 @@ function ServiceItem({ me, service, members, onChanged }: {
           }} />
       )}
     </li>
+  );
+}
+
+/** Without working hours there are no free times, and only the person can set their own. */
+function MissingHours({ me, service, members }: { me: Membership; service: Service; members: Member[] }) {
+  const missing = members.filter(({ id }) => service.providers_without_hours.includes(id));
+  const others = missing.filter(({ id }) => id !== me.member_id).map((m) => m.full_name);
+  return (
+    <>
+      {missing.length > others.length && (
+        <p className="message error">
+          Customers cannot book you yet: you have no working hours.{" "}
+          <Link to={`/businesses/${me.vendor.id}/members/${me.member_id}`}>Set them</Link>
+        </p>
+      )}
+      {others.length > 0 && (
+        <p className="message error">
+          Customers cannot book {others.join(", ")} yet: no working hours are set. Please ask them to
+          set their hours under Team → Work time.
+        </p>
+      )}
+    </>
   );
 }
 

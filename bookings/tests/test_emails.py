@@ -12,7 +12,7 @@ from .test_bookings import BookingTestCase
 class EmailTests(BookingTestCase):
     def setUp(self):
         super().setUp()
-        Vendor.objects.filter(pk=self.vendor.pk).update(phone_number="+380441112233", email="hi@salon.test")
+        Vendor.objects.filter(pk=self.vendor.pk).update(phone_number="+380441112233", email="hi@salon.test", address="Khreshchatyk 1")
 
     def sent(self, action, *args, **kwargs) -> dict:
         """{address: email} of what `action` sent."""
@@ -30,7 +30,7 @@ class EmailTests(BookingTestCase):
         mine = emails[self.customer.email]
         self.assertEqual(mine.subject, "Booking confirmed: Cut, 4 January 2027, 10:00")
         for text in ("Hi Stranger,", "Salon", "Monday, 4 January 2027, 10:00 (time zone: Europe/Kyiv)",
-                     "With: Staff Doe", "Price: 1.00 UAH", "+380441112233", "hi@salon.test", '"My bookings"'):
+                     "With: Staff Doe", "Price: 1.00 UAH", "Address: Khreshchatyk 1", "+380441112233", "hi@salon.test", '"My bookings"'):
             self.assertIn(text, mine.body)
         self.assertNotIn(self.staff.email, mine.body)
         staffs = emails[self.staff.email]

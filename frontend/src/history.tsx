@@ -5,7 +5,7 @@ import { ErrorMessage, LoadStatus, useAction, useLoad } from "./ui";
 
 const FIELD_NAMES: Record<string, string> = {
   name: "name", description: "description", email: "contact email",
-  phone_number: "contact phone", timezone: "time zone", currency: "currency",
+  phone_number: "contact phone", address: "address", timezone: "time zone", currency: "currency",
   duration_minutes: "duration in minutes", break_minutes: "break in minutes", price: "price", providers: "who provides it",
 };
 

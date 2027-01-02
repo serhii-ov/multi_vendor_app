@@ -23,6 +23,10 @@ class Vendor(models.Model):
         _("contact phone number"), max_length=16, blank=True, default="",
         validators=[phone_validator],
     )
+    address = models.CharField(
+        _("address"), max_length=300, blank=True, default="",
+        help_text=_("Where customers come to. Public, unlike the registered address of the company."),
+    )
     timezone = models.CharField(
         max_length=64, validators=[timezone_validator],
         help_text=_("Working hours of all members are in this time zone."),

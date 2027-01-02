@@ -35,6 +35,7 @@ function PublicBusiness({ vendorId }: { vendorId: string }) {
       <section className="card">
         <h1>{vendor.name} {vendor.is_verified && <span className="badge ok">Verified</span>}</h1>
         {vendor.description && <p className="pre-line">{vendor.description}</p>}
+        {vendor.address && <p className="pre-line">Address: {vendor.address}</p>}
         {vendor.phone_number && <p>Phone: <a href={`tel:${vendor.phone_number}`}>{vendor.phone_number}</a></p>}
         {vendor.email && <p className="pre-line">Email: <a href={`mailto:${vendor.email}`}>{vendor.email}</a></p>}
       </section>

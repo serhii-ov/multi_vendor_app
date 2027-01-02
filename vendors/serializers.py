@@ -25,13 +25,16 @@ class VendorSerializer(serializers.ModelSerializer):
     class Meta:
         model = Vendor
         fields = [
-            "id", "name", "description", "email", "phone_number",
+            "id", "name", "description", "email", "phone_number", "address",
             "timezone", "currency", "is_verified", "created_at",
         ]
         read_only_fields = ["id", "created_at"]
 
     def validate_name(self, value):
         return " ".join(value.split())  # one line: the name is used in email subjects
+
+    def validate_address(self, value):
+        return " ".join(value.split())
 
     def validate_phone_number(self, value):
         value = normalize_phone(value)

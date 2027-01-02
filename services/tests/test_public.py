@@ -19,7 +19,7 @@ class PublicPageTests(ServiceTestCase):
         res = self.page()
         self.assertEqual(res.status_code, 200, res.data)
         self.assertEqual(set(res.data), {
-            "id", "name", "description", "email", "phone_number", "timezone", "currency",
+            "id", "name", "description", "email", "phone_number", "address", "timezone", "currency",
             "is_verified", "services", "staff",
         })
         self.assertEqual(set(res.data["services"][0]), {
@@ -29,12 +29,13 @@ class PublicPageTests(ServiceTestCase):
         self.assertNotIn(self.staff.email, res.content.decode())
 
     def test_contacts_and_badge(self):
-        Vendor.objects.filter(pk=self.vendor.pk).update(email="hi@salon.test", phone_number="+380501234567")
+        Vendor.objects.filter(pk=self.vendor.pk).update(email="hi@salon.test", phone_number="+380501234567", address="Khreshchatyk 1")
         company = VendorVerification.objects.create(
             vendor=self.vendor, legal_name="Secret LLC", country="UA", registration_number="1", address="X")
         res = self.page()
-        self.assertEqual((res.data["email"], res.data["phone_number"], res.data["is_verified"]),
-                         ("hi@salon.test", "+380501234567", False))
+        self.assertEqual(
+            (res.data["email"], res.data["phone_number"], res.data["address"], res.data["is_verified"]),
+            ("hi@salon.test", "+380501234567", "Khreshchatyk 1", False))
         company.status = company.Status.APPROVED
         company.save()
         res = self.page()

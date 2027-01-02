@@ -1,12 +1,12 @@
 """Creating, editing and listing services. Access is checked in the views."""
 
 from django.db import transaction
-from django.db.models import Prefetch
+from django.db.models import Exists, OuterRef, Prefetch
 from django.utils.translation import gettext as _
 from rest_framework import status
 
 from audit.services import Action, record
-from vendors.models import Vendor, VendorMember
+from vendors.models import Vendor, VendorMember, WorkingHours
 from vendors.services import VendorError
 
 from .models import Service
@@ -16,12 +16,25 @@ EDITABLE = ("name", "description", "duration_minutes", "break_minutes", "price")
 
 def services_for(member: VendorMember)-> list[Service] | None:
     """All services of the business, also hidden ones, as `member` may see them."""
-    providers = VendorMember.objects.all()
+    providers = VendorMember.objects.annotate(
+        has_hours=Exists(WorkingHours.objects.filter(member=OuterRef("pk")))
+    )
     if not member.is_manager:
         providers = providers.filter(suspended_at=None)  # a suspension is confidential
     return Service.objects.filter(vendor=member.vendor_id).prefetch_related(
         Prefetch("providers", queryset=providers)
     )
+
+
+def providers_without_hours(service: Service, me: VendorMember) -> list:
+    """
+    Ids of those who provide `service`, from services_for(), but cannot be booked until they
+    set their working hours. These are private: staff only learn it about themselves.
+    """
+    return [
+        member.pk for member in service.providers.all()
+        if not member.has_hours and not member.is_suspended and (me.is_manager or member.pk == me.pk)
+    ]
 
 
 def create_service(vendor: Vendor, data: dict, actor=None) -> Service:

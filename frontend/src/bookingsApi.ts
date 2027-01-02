@@ -24,7 +24,7 @@ interface Booking {
 }
 
 export interface MyBooking extends Booking {
-  vendor: Pick<Vendor, "id" | "name" | "email" | "phone_number" | "timezone"> & { is_active: boolean };
+  vendor: Pick<Vendor, "id" | "name" | "email" | "phone_number" | "address" | "timezone"> & { is_active: boolean };
 }
 
 export interface VendorBooking extends Booking {

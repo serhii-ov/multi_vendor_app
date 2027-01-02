@@ -22,6 +22,7 @@ export function VendorForm({ vendor, onSave, onCancel }: {
       description: text(form, "description"),
       email: text(form, "email"),
       phone_number: text(form, "phone_number"),
+      address: text(form, "address"),
       timezone: text(form, "timezone"),
       currency: text(form, "currency"),
     })).then(setSaved);
@@ -42,6 +43,9 @@ export function VendorForm({ vendor, onSave, onCancel }: {
           hint="With the country code, e.g. +380501234567"
           defaultValue={vendor?.phone_number} error={errors.phone_number} />
       </div>
+      <Field label="Address (optional)" name="address" maxLength={300} required={false} autoComplete="street-address"
+        hint="Where customers come to. Anyone can see it on the public page."
+        defaultValue={vendor?.address} error={errors.address} />
       <div className="row">
         <SelectField label="Time zone" name="timezone" options={withCurrent(TIMEZONE_OPTIONS, timezone)}
           hint="Working hours of the whole team are in this time zone."

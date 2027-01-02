@@ -46,7 +46,7 @@ def _erase_closed_vendors(before) -> int:
         vendor.invitations.all().delete()
         VendorVerification.objects.filter(vendor=vendor).delete()
         vendor.name = ERASED_NAME
-        vendor.description = vendor.email = vendor.phone_number = ""
+        vendor.description = vendor.email = vendor.phone_number = vendor.address = ""
         vendor.save()
         count += 1
     return count

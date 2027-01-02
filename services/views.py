@@ -11,11 +11,20 @@ from . import services
 from .serializers import ServiceSerializer
 
 
-class ServiceListView(TeamAPIView):
+class ServiceAPIView(TeamAPIView):
+    def get_service(self, service_id):
+        return get_object_or_404(services.services_for(self.me), pk=service_id)
+
+    def data(self, service, many=False):
+        """`service` must come from services_for()."""
+        return ServiceSerializer(service, many=many, context={"me": self.me}).data
+
+
+class ServiceListView(ServiceAPIView):
     @extend_schema(responses=ServiceSerializer(many=True))
     def get(self, request, vendor_id):
         """All services, also hidden ones."""
-        return Response(ServiceSerializer(services.services_for(self.me), many=True).data)
+        return Response(self.data(services.services_for(self.me), many=True))
 
     @extend_schema(request=ServiceSerializer, responses={201: ServiceSerializer})
     def post(self, request, vendor_id):
@@ -23,16 +32,13 @@ class ServiceListView(TeamAPIView):
         self.require_manager()
         data = self.validated(ServiceSerializer).validated_data
         service = services.create_service(self.vendor, data, actor=request.user)
-        return Response(ServiceSerializer(service).data, status=status.HTTP_201_CREATED)
+        return Response(self.data(self.get_service(service.pk)), status=status.HTTP_201_CREATED)
 
 
-class ServiceDetailView(TeamAPIView):
-    def get_service(self, service_id):
-        return get_object_or_404(services.services_for(self.me), pk=service_id)
-
+class ServiceDetailView(ServiceAPIView):
     @extend_schema(responses=ServiceSerializer)
     def get(self, request, vendor_id, service_id):
-        return Response(ServiceSerializer(self.get_service(service_id)).data)
+        return Response(self.data(self.get_service(service_id)))
 
     @extend_schema(request=ServiceSerializer(partial=True), responses=ServiceSerializer)
     def patch(self, request, vendor_id, service_id):
@@ -40,5 +46,5 @@ class ServiceDetailView(TeamAPIView):
         self.require_manager()
         service = self.get_service(service_id)
         data = self.validated(ServiceSerializer, service, partial=True).validated_data
-        service = services.update_service(service, data, actor=request.user)
-        return Response(ServiceSerializer(service).data)
+        services.update_service(service, data, actor=request.user)
+        return Response(self.data(self.get_service(service_id)))

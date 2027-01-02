@@ -134,6 +134,21 @@ class ProviderTests(ServiceTestCase):
         self.assertEqual(self.api(self.staff, "get", service).data["provider_ids"], [])
         self.assertEqual(self.api(self.staff, "get").data[0]["provider_ids"], [])
 
+    def test_who_has_no_working_hours(self):
+        everyone = [self.staff_member, self.admin_member, self.owner_member]
+        res = self.create(provider_ids=[m.pk for m in everyone])
+        ids = lambda *members: [str(m.pk) for m in members]
+        seen = lambda user: [str(pk) for pk in self.api(user, "get").data[0]["providers_without_hours"]]
+        self.assertCountEqual(map(str, res.data["providers_without_hours"]), ids(*everyone))
+        self.assertEqual(seen(self.staff), ids(self.staff_member))  # not about colleagues
+
+        self.owner_member.working_hours.create(weekday=0, start_time="09:00", end_time="12:00")
+        self.assertCountEqual(seen(self.owner), ids(self.staff_member, self.admin_member))
+        self.member_call(self.owner, "post", "member-suspend", self.admin_member)
+        self.assertEqual(seen(self.owner), ids(self.staff_member))
+        self.staff_member.working_hours.create(weekday=0, start_time="09:00", end_time="12:00")
+        self.assertEqual((seen(self.owner), seen(self.staff)), ([], []))
+
     def test_list_does_not_query_per_service(self):
         def queries():
             with self.assertNumQueries(3):  # membership, services, providers

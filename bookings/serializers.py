@@ -32,6 +32,7 @@ class BookingVendorSerializer(serializers.Serializer):
     name = serializers.CharField()
     email = serializers.CharField()
     phone_number = serializers.CharField()
+    address = serializers.CharField()
     timezone = serializers.CharField()
     is_active = serializers.BooleanField(help_text="A closed business has no public page.")
 

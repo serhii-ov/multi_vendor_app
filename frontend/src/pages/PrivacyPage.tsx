@@ -94,8 +94,8 @@ export function PrivacyPage() {
             your phone number until the time of the booking is over, and never your email address.
           </li>
           <li>
-            <strong>Everyone</strong> can see the page of a business: its contacts and services, and the
-            names, photos and job titles of the people who provide them.
+            <strong>Everyone</strong> can see the page of a business: its contacts, address and services, and
+            the names, photos and job titles of the people who provide them.
           </li>
           <li>
             <strong>Your colleagues</strong> see your name, photo, role and job title. The owner and

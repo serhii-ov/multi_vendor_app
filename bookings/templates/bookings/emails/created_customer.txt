@@ -4,7 +4,8 @@
 
 {% include "bookings/emails/_details.txt" %}{% blocktranslate %}With: {{ provider }}{% endblocktranslate %}
 {% blocktranslate with price=booking.price currency=booking.currency %}Price: {{ price }} {{ currency }}, paid at the business{% endblocktranslate %}
-{% if vendor.phone_number %}{% blocktranslate with phone=vendor.phone_number %}Phone: {{ phone }}{% endblocktranslate %}
+{% if vendor.address %}{% blocktranslate with address=vendor.address %}Address: {{ address }}{% endblocktranslate %}
+{% endif %}{% if vendor.phone_number %}{% blocktranslate with phone=vendor.phone_number %}Phone: {{ phone }}{% endblocktranslate %}
 {% endif %}{% if vendor.email %}{% blocktranslate with email=vendor.email %}Email: {{ email }}{% endblocktranslate %}
 {% endif %}
 {% translate "If you cannot come, please cancel under \"My bookings\" before it begins." %}

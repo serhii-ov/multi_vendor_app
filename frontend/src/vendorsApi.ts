@@ -15,6 +15,7 @@ export interface Vendor {
   description: string;
   email: string;
   phone_number: string;
+  address: string; // where customers come to
   timezone: string;
   currency: string;
   is_verified: boolean;
@@ -74,6 +75,7 @@ export interface Service {
   break_minutes: number; // before the next booking; customers do not see it
   price: string; // "500.00", in the currency of the business
   provider_ids: string[]; // ids of members
+  providers_without_hours: string[]; // those who cannot be booked yet; staff only see themselves
   is_hidden: boolean;
   created_at: string;
 }
@@ -87,7 +89,7 @@ export type ServiceInput =
 
 /** What anyone sees of a business, without logging in. */
 export interface PublicVendor extends Omit<Vendor, "created_at"> {
-  services: Omit<Service, "break_minutes" | "is_hidden" | "created_at">[];
+  services: Omit<Service, "break_minutes" | "providers_without_hours" | "is_hidden" | "created_at">[];
   staff: Pick<Member, "id" | "full_name" | "avatar" | "job_title">[]; // who can be booked
 }
 

@@ -44,7 +44,7 @@ class PublicVendorSerializer(serializers.ModelSerializer):
     class Meta:
         model = Vendor
         fields = [
-            "id", "name", "description", "email", "phone_number", "timezone", "currency",
+            "id", "name", "description", "email", "phone_number", "address", "timezone", "currency",
             "is_verified", "services", "staff",
         ]
         read_only_fields = fields
