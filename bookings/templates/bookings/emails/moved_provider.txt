@@ -2,4 +2,6 @@
 
 {% if is_new %}{% blocktranslate with name=vendor.name %}The booking of {{ customer }} at {{ name }} is now with you.{% endblocktranslate %}{% elif by_business %}{% blocktranslate with name=vendor.name %}{{ name }} has moved the booking of {{ customer }} with you. It was on {{ old_when }}.{% endblocktranslate %}{% else %}{% blocktranslate with name=vendor.name %}{{ customer }} has moved the booking with you at {{ name }}. It was on {{ old_when }}.{% endblocktranslate %}{% endif %}
 
-{% include "bookings/emails/_details.txt" %}{% endautoescape %}
+{% include "bookings/emails/_details.txt" %}
+{% translate "All your bookings are on the page of the business." %}{{ vendor_bookings_url }}
+{% endautoescape %}

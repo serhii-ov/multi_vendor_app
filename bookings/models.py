@@ -68,6 +68,9 @@ class Booking(models.Model):
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.CONFIRMED)
     cancelled_by = models.CharField(max_length=10, choices=Side.choices, blank=True, default="")
     cancelled_at = models.DateTimeField(null=True, blank=True)
+    remind_at = models.DateTimeField(
+        null=True, blank=True, help_text=_("When to email the customer a reminder. Empty: never, or already done."),
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -75,6 +78,8 @@ class Booking(models.Model):
         indexes = [
             models.Index(fields=["vendor", "starts_at"]),
             models.Index(fields=["customer", "starts_at"]),
+            models.Index(
+                fields=["remind_at"], condition=Q(remind_at__isnull=False), name="bookings_remind_at"),
         ]
         constraints = [
             models.CheckConstraint(condition=Q(ends_at__gt=F("starts_at")), name="bookings_end_after_start"),
@@ -105,3 +110,23 @@ class Booking(models.Model):
     @property
     def customer_phone(self) -> str:
         return (self.customer.phone_number or "") if self.customer else self.guest_phone
+
+
+class QueuedEmail(models.Model):
+    """Waits for the command send_emails, which deletes it once it is sent. See mail_queue.py."""
+
+    to = models.EmailField()
+    subject = models.CharField(max_length=300)
+    body = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    next_attempt_at = models.DateTimeField()
+    last_error = models.CharField(max_length=500, blank=True, default="")
+
+    class Meta:
+        ordering = ["pk"]
+        indexes = [models.Index(fields=["to"])]
+
+    def __str__(self):
+        return self.subject

@@ -2,4 +2,6 @@
 
 {% if booking.cancelled_by == "customer" %}{% blocktranslate with name=vendor.name %}{{ customer }} has cancelled the booking with you at {{ name }}.{% endblocktranslate %}{% elif vendor.is_active %}{% blocktranslate with name=vendor.name %}{{ name }} has cancelled the booking of {{ customer }} with you.{% endblocktranslate %}{% else %}{% blocktranslate with name=vendor.name %}{{ name }} has closed, so the booking of {{ customer }} with you is cancelled.{% endblocktranslate %}{% endif %}
 
-{% include "bookings/emails/_details.txt" %}{% endautoescape %}
+{% include "bookings/emails/_details.txt" %}
+{% if vendor.is_active %}{% translate "All your bookings are on the page of the business." %}{{ vendor_bookings_url }}
+{% endif %}{% endautoescape %}

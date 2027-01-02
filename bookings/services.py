@@ -17,12 +17,15 @@ from services.public import bookable_members
 from vendors.models import Vendor, VendorMember
 from vendors.services import VendorError
 
-from .emails import send_cancelled, send_created, send_moved
+from .emails import send_cancelled, send_created, send_moved, send_reminder
 from .free_times import MAX_DAYS_AHEAD, as_booked, free_times, works_at
 from .models import Booking
 
 Status = Booking.Status
 Side = Booking.Side
+
+REMIND_BEFORE = timedelta(days=1)
+REMINDER_GAP = timedelta(hours=2)
 
 
 def create_booking(customer, service: Service, starts_at: datetime, member_id=None, price=None) -> Booking:
@@ -56,6 +59,7 @@ def _create(service, starts_at, member_id, price=None, actor=None, **customer) -
             starts_at=starts_at, ends_at=ends_at,
             blocked_until=ends_at + timedelta(minutes=service.break_minutes),
             service_name=service.name, price=service.price, currency=service.vendor.currency,
+            remind_at=_remind_at(starts_at) if customer.get("customer") else None,
             **customer,
         )
         send_created(booking, actor)
@@ -90,7 +94,8 @@ def move_booking(booking: Booking, starts_at: datetime, side: str, member_id=Non
         booking.starts_at = starts_at
         booking.ends_at += shift
         booking.blocked_until += shift
-        booking.save(update_fields=["provider", "starts_at", "ends_at", "blocked_until"])
+        booking.remind_at = _remind_at(starts_at) if booking.customer else None
+        booking.save(update_fields=["provider", "starts_at", "ends_at", "blocked_until", "remind_at"])
         if side == Side.BUSINESS:
             _record(Action.BOOKING_MOVED, booking, actor, old_starts_at=old_start.isoformat())
         send_moved(booking, old_start, old_provider, side, actor)
@@ -107,6 +112,31 @@ def _saving():
         if "bookings_no_double_booking" in str(exc):
             raise _not_free() from exc
         raise
+
+
+def _remind_at(starts_at: datetime) -> datetime | None:
+    """Nobody needs a reminder soon after the email about the booking itself."""
+    remind_at = starts_at - REMIND_BEFORE
+    return remind_at if remind_at > timezone.now() + REMINDER_GAP else None
+
+
+def queue_reminders() -> int:
+    """Of bookings that begin within a day. Returns how many. May run several times at once."""
+    now = timezone.now()
+    count = 0
+    while True:
+        with transaction.atomic():
+            booking = Booking.objects.select_for_update(
+                of=("self",), no_key=True, skip_locked=True,
+            ).select_related("vendor", "customer", "provider").filter(
+                remind_at__lte=now, starts_at__gt=now, status=Status.CONFIRMED,
+            ).order_by("remind_at").first()
+            if booking is None:
+                return count
+            booking.remind_at = None
+            booking.save(update_fields=["remind_at"])
+            send_reminder(booking)
+            count += 1
 
 
 def _not_free() -> VendorError:

@@ -212,7 +212,7 @@ EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
-EMAIL_TIMEOUT = 10  # seconds; people wait while their emails are sent
+EMAIL_TIMEOUT = 10  # seconds; people wait for those about accounts and invitations
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@localhost")
 
 # Gets an email when a company is waiting for review in the admin site. Empty: no email.
@@ -232,6 +232,9 @@ TWILIO_FROM_NUMBER = os.getenv("TWILIO_FROM_NUMBER", "")
 # --------------------------------------------------------------------------- #
 # Saved with each new account. Change it together with the text in frontend/src/pages/TermsPage.tsx.
 TERMS_VERSION = "2027-01"
+
+# Emails about bookings link to its pages. Empty: no links.
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173" if DEBUG else "").rstrip("/")
 
 # The frontend page opened from the password reset email. Required in production.
 FRONTEND_PASSWORD_RESET_URL = os.getenv(

@@ -5,5 +5,5 @@
 {% include "bookings/emails/_details.txt" %}{% if vendor.is_active %}{% if vendor.phone_number %}{% blocktranslate with phone=vendor.phone_number %}Phone: {{ phone }}{% endblocktranslate %}
 {% endif %}{% if vendor.email %}{% blocktranslate with email=vendor.email %}Email: {{ email }}{% endblocktranslate %}
 {% endif %}
-{% translate "You can choose another time on the page of the business." %}
+{% translate "You can choose another time on the page of the business." %}{{ page_url }}
 {% endif %}{% endautoescape %}

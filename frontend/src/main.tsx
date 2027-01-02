@@ -1,4 +1,4 @@
-import { StrictMode } from "react";
+import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation } from "react-router";
 import { AuthProvider, useAuth } from "./auth";
@@ -40,7 +40,15 @@ function Layout() {
   );
 }
 
-const UsersOnly = () => (useAuth().user ? <Outlet /> : <Navigate to="/login" replace />);
+/** Who opens a link, for example in an email, without being logged in gets there afterwards. */
+function UsersOnly() {
+  const { user } = useAuth();
+  const { pathname } = useLocation();
+  // Not after logging out: the next person may not be allowed to see the page.
+  const [openedByGuest] = useState(!user);
+  return user ? <Outlet /> : <Navigate to="/login" replace state={openedByGuest ? { from: pathname } : null} />;
+}
+
 /** After logging in, people return to the page that sent them here, such as that of a business. */
 function GuestsOnly() {
   const { user } = useAuth();
