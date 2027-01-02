@@ -230,7 +230,8 @@ TWILIO_FROM_NUMBER = os.getenv("TWILIO_FROM_NUMBER", "")
 # --------------------------------------------------------------------------- #
 # Registration
 # --------------------------------------------------------------------------- #
-TERMS_VERSION = os.getenv("TERMS_VERSION", "2026-01")
+# Saved with each new account. Change it together with the text in frontend/src/pages/TermsPage.tsx.
+TERMS_VERSION = "2027-01"
 
 # The frontend page opened from the password reset email. Required in production.
 FRONTEND_PASSWORD_RESET_URL = os.getenv(

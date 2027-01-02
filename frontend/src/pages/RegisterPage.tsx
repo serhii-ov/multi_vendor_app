@@ -68,7 +68,8 @@ function DetailsStep({ onDone }: { onDone: (registration: Registration) => void 
         </div>
         <label className="checkbox">
           <input type="checkbox" name="terms_accepted" required />
-          I accept the terms of service
+          {/* In a new tab, so that the form keeps what was typed. */}
+          <span>I accept the <a href="/terms" target="_blank">terms of service</a></span>
         </label>
         {errors.terms_accepted && <small className="field-error">{errors.terms_accepted}</small>}
         <button disabled={pending}>{pending ? "Sending code…" : "Continue"}</button>

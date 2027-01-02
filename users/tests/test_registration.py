@@ -1,11 +1,13 @@
 import re
 from datetime import timedelta
+from pathlib import Path
 from unittest import mock
 from urllib.parse import parse_qs, urlparse
 
+from django.conf import settings
 from django.core import mail
 from django.core.cache import cache
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APITestCase
@@ -360,3 +362,10 @@ class CustomUserModelTests(APITestCase):
         CustomUser.objects.create_user("a@x.com", "pw", first_name="a", last_name="b", phone_number="")
         CustomUser.objects.create_user("b@x.com", "pw", first_name="a", last_name="b", phone_number="")
         self.assertEqual(CustomUser.objects.filter(phone_number__isnull=True).count(), 2)
+
+
+class TermsTests(SimpleTestCase):
+    def test_version_is_that_of_the_page(self):
+        """Accounts save which version was accepted, so it must be the one people can read."""
+        page = (Path(settings.BASE_DIR) / "frontend/src/pages/TermsPage.tsx").read_text()
+        self.assertEqual(re.search(r'TERMS_VERSION = "([^"]+)"', page).group(1), settings.TERMS_VERSION)

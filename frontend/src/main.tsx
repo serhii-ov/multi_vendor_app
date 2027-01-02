@@ -14,6 +14,7 @@ import { ProfilePage } from "./pages/ProfilePage";
 import { PublicPage } from "./pages/PublicPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
+import { TermsPage } from "./pages/TermsPage";
 import { VendorBookingsPage } from "./pages/VendorBookingsPage";
 import "./styles.css";
 
@@ -33,6 +34,7 @@ function Layout() {
         )}
       </header>
       <main><Outlet /></main>
+      <footer><Link to="/terms">Terms of service</Link></footer>
     </>
   );
 }
@@ -65,6 +67,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="register" element={<RegisterPage />} />
               <Route path="password/forgot" element={<ForgotPasswordPage />} />
             </Route>
+            <Route path="terms" element={<TermsPage />} />
             <Route path="b/:vendorId" element={<PublicPage />} />
             <Route path="register/confirm" element={<ConfirmEmailPage />} />
             <Route path="password/reset" element={<ResetPasswordPage />} />
