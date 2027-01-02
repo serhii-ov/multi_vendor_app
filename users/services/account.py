@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 
 from audit.services import forget_user as forget_user_in_history
+from outbox.services import forget_address
 from users.models import ContactChange, PendingRegistration, TwoFactor
 from users.signals import account_deleting
 
@@ -24,6 +25,7 @@ def delete_account(user) -> None:
     """
     with transaction.atomic():
         user = User.objects.select_for_update().get(pk=user.pk)
+        forget_address(user.email)
         account_deleting.send(sender=User, user=user)
         avatar_storage, avatar_name = user.avatar.storage, user.avatar.name
 

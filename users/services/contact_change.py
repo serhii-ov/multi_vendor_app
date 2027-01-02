@@ -55,11 +55,8 @@ def start_contact_change(user, kind: str, new_value: str) -> dict:
         else:
             text = _send_email(user, new_value, code)
             if is_new:  # the owner of the account can still stop it
-                transaction.on_commit(
-                    lambda: send_user_mail(
-                        user, _("Someone asked to change your email address"), "email_change_requested"
-                    ),
-                    robust=True,
+                send_user_mail(
+                    user, _("Someone asked to change your email address"), "email_change_requested"
                 )
     return {"text": text, "link": None}
 
@@ -129,10 +126,7 @@ def _apply(user, change: ContactChange):
     else:
         record(Action.PHONE_CHANGED, actor=user)
         subject = _("Your phone number was changed")
-    transaction.on_commit(
-        lambda: send_user_mail(user, subject, "contact_changed", {"kind": kind}, to=old_email),
-        robust=True,
-    )
+    send_user_mail(user, subject, "contact_changed", {"kind": kind}, to=old_email)
     return user
 
 
@@ -194,5 +188,6 @@ def _send_email(user, address: str, code: str) -> str:
     body = send_user_mail(
         user, subject, "email_change_code",
         {"code": code, "minutes": _minutes()}, to=address,
+        expires_at=timezone.now() + conf("PHONE_CODE_TTL"), only_latest=True,
     )
     return f"{subject}\n\n{body.strip()}"

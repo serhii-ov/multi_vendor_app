@@ -1,6 +1,7 @@
 """Changing a password, and resetting a forgotten one with an emailed link."""
 
 import logging
+from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -8,6 +9,7 @@ from django.contrib.auth.tokens import default_token_generator
 from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import transaction
+from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.utils.translation import gettext as _
@@ -37,9 +39,7 @@ def set_password(user, new_password: str, reset: bool = False) -> None:
     forget_failed_logins(user.email)
     cancel_contact_changes(user)  # perhaps started by someone who knew the old password
     record(Action.PASSWORD_RESET if reset else Action.PASSWORD_CHANGED, actor=user)
-    transaction.on_commit(
-        lambda: send_user_mail(user, _("Your password was changed"), "password_changed"), robust=True
-    )
+    send_user_mail(user, _("Your password was changed"), "password_changed")
     logger.info("Password of user %s changed", user.pk)
 
 
@@ -54,12 +54,12 @@ def request_password_reset(email: str) -> None:
         uid=urlsafe_base64_encode(force_bytes(user.pk)),
         token=default_token_generator.make_token(user),
     )
-    try:
-        send_user_mail(user, _("Reset your password"), "password_reset", {
-            "reset_url": url, "minutes": settings.PASSWORD_RESET_TIMEOUT // 60,
-        })
-    except Exception:  # an error response would reveal that the account exists
-        logger.exception("Could not send a password reset email to user %s", user.pk)
+    # Nobody waits for the mail server: the time of the answer would reveal that the account exists.
+    send_user_mail(
+        user, _("Reset your password"), "password_reset",
+        {"reset_url": url, "minutes": settings.PASSWORD_RESET_TIMEOUT // 60},
+        expires_at=timezone.now() + timedelta(seconds=settings.PASSWORD_RESET_TIMEOUT), only_latest=True,
+    )
 
 
 def get_user_for_reset(uid: str, token: str):

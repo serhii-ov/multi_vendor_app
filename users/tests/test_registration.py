@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import parse_qs, urlparse
 
+import requests
 from django.conf import settings
 from django.core import mail
 from django.core.cache import cache
@@ -12,6 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
+from outbox.models import QueuedEmail
 from users import sms
 from users.models import CustomUser, PendingRegistration, PhoneQuota
 from users.services import purge_expired_registrations
@@ -61,10 +63,16 @@ class RegistrationFlowTests(APITestCase):
         )
 
     def verify(self, reg_id, code):
-        return self.client.post(
-            reverse("users:register-verify-phone"),
-            {"registration_id": reg_id, "code": code}, format="json",
-        )
+        with self.captureOnCommitCallbacks(execute=True):  # sends the email
+            return self.client.post(
+                reverse("users:register-verify-phone"),
+                {"registration_id": reg_id, "code": code}, format="json",
+            )
+
+    def resend_email(self, reg_id):
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(
+                reverse("users:register-resend-email"), {"registration_id": reg_id}, format="json")
 
     def run_until_email(self):
         reg_id = self.register().data["registration_id"]
@@ -251,6 +259,34 @@ class RegistrationFlowTests(APITestCase):
         self.assertEqual(res.status_code, 502)
         self.assertFalse(PendingRegistration.objects.exists())
 
+    def test_twilio_has_a_time_limit(self):
+        backend = sms.TwilioSMSBackend
+        with (
+            override_settings(TWILIO_ACCOUNT_SID="AC1", TWILIO_AUTH_TOKEN="x", TWILIO_FROM_NUMBER="+15005550006"),
+            mock.patch("requests.Session.send", side_effect=requests.Timeout) as send,
+            self.assertLogs("users.sms", "ERROR"), self.assertRaises(sms.SMSDeliveryError),
+        ):
+            backend().send("+380501234567", "Hi")
+        self.assertEqual(send.call_args.kwargs["timeout"], sms.TIMEOUT)
+
+    def test_mail_server_is_down(self):
+        """The person goes on, and the email comes later: only the one with the link that works."""
+        reg_id = self.register(first_name="O'Brien & Co").data["registration_id"]
+        code = self.last_code()
+        with (
+            mock.patch("django.core.mail.backends.locmem.EmailBackend.send_messages", side_effect=TimeoutError),
+            self.assertLogs("django", "ERROR"),
+        ):
+            self.assertEqual(self.verify(reg_id, code).status_code, 200)
+        self.assertEqual(QueuedEmail.objects.count(), 1)
+        with override_settings(REGISTRATION=NO_COOLDOWN):
+            self.assertEqual(self.resend_email(reg_id).status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertFalse(QueuedEmail.objects.exists())
+        self.assertIn("Hi O'Brien & Co,", mail.outbox[0].body)
+        self.assertIn("Hi O&#x27;Brien &amp; Co,", mail.outbox[0].alternatives[0][0])  # HTML
+        self.assertEqual(self.confirm(self.last_token()).status_code, 200)
+
     # -- step 3 --------------------------------------------------------------- #
     def test_owner_of_the_email_cannot_complete_a_sign_up_of_someone_else(self):
         """Else the other person would know the password of an account with this email."""
@@ -283,7 +319,7 @@ class RegistrationFlowTests(APITestCase):
     def test_resent_email_replaces_old_link(self):
         reg_id = self.run_until_email()
         old_token = self.last_token()
-        res = self.client.post(reverse("users:register-resend-email"), {"registration_id": reg_id}, format="json")
+        res = self.resend_email(reg_id)
         self.assertEqual(res.status_code, 200, res.data)
         new_token = self.last_token()
         self.assertEqual(self.confirm(old_token).status_code, 404)

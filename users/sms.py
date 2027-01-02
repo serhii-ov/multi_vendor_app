@@ -10,6 +10,8 @@ from django.utils.module_loading import import_string
 
 logger = logging.getLogger(__name__)
 
+TIMEOUT = 10  # seconds
+
 
 class SMSDeliveryError(Exception):
     pass
@@ -40,17 +42,23 @@ outbox: list[dict] = []
 
 class TwilioSMSBackend(BaseSMSBackend):
     def __init__(self):
+        from twilio.http.http_client import TwilioHttpClient
         from twilio.rest import Client
 
-        self.client = Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
+        # Without a limit of its own, a request could wait for Twilio for ever.
+        self.client = Client(
+            settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN,
+            http_client=TwilioHttpClient(timeout=TIMEOUT),
+        )
         self.from_number = settings.TWILIO_FROM_NUMBER
 
     def send(self, to: str, body: str) -> None:
+        from requests import RequestException
         from twilio.base.exceptions import TwilioException
 
         try:
             self.client.messages.create(to=to, from_=self.from_number, body=body)
-        except TwilioException as exc:
+        except (TwilioException, RequestException) as exc:
             logger.exception("Twilio failed to send SMS to %s", to)
             raise SMSDeliveryError(str(exc)) from exc
 

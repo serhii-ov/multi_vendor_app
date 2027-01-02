@@ -1,17 +1,21 @@
 import re
+from datetime import timedelta
 from unittest import mock
 
 from django.core import mail
 from django.core.cache import cache
 from django.test import override_settings
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
+from outbox.models import QueuedEmail
 from users.models import CustomUser
 
 OLD = "S3cure-pass-phrase"
 NEW = "An0ther-pass-phrase"
 EMAIL = "jane@example.com"
+SEND = "django.core.mail.backends.locmem.EmailBackend.send_messages"
 
 
 @override_settings(
@@ -117,8 +121,18 @@ class PasswordTests(APITestCase):
         self.assertEqual(len(mail.outbox), 1)
 
     def test_mail_failure_does_not_reveal_the_account(self):
-        with mock.patch("users.services.mail.send_mail", side_effect=OSError):
+        with mock.patch(SEND, side_effect=OSError), self.assertLogs("django", "ERROR"):
             self.request_link()
+
+    @override_settings(EMAILS_IN_BACKGROUND=True)
+    def test_answer_does_not_wait_for_the_mail_server(self):
+        """Else its time would reveal that the account exists."""
+        with mock.patch(SEND) as send:
+            self.request_link()
+        send.assert_not_called()
+        email = QueuedEmail.objects.get()
+        self.assertEqual((email.to, email.urgent), (EMAIL, True))
+        self.assertLessEqual(email.expires_at, timezone.now() + timedelta(hours=1))
 
     def test_repeated_requests_send_one_email(self):
         self.request_link()

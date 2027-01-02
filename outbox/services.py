@@ -1,6 +1,7 @@
 """
 Emails wait in the database until the command send_emails sends them. So nobody waits for the
-mail server, an email exists exactly if its booking was saved, and failures are tried again.
+mail server, an email exists exactly if the change it is about was saved, and failures are
+tried again.
 """
 
 import logging
@@ -8,7 +9,7 @@ from datetime import timedelta
 from smtplib import SMTPDataError, SMTPRecipientsRefused
 
 from django.conf import settings
-from django.core.mail import EmailMessage, get_connection
+from django.core.mail import EmailMultiAlternatives, get_connection
 from django.db import transaction
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
@@ -21,11 +22,29 @@ KEEP_TRYING = timedelta(days=2)
 MAX_DELAY = timedelta(hours=3)  # between two attempts
 
 
-def queue_email(to: str, subject: str, body: str, expires_at=None) -> None:
-    """Call inside the transaction of the change. After `expires_at` the email is no longer of use."""
+def queue_email(
+    to: str, subject: str, body: str, *, html="", calendar="", urgent=False, expires_at=None,
+    only_latest=False,
+) -> None:
+    """
+    Call inside the transaction of the change. After `expires_at` the email is no longer of use.
+    `only_latest`: one that still waits, with the same subject, contains a link or code that
+    no longer works, so it is dropped.
+    """
     now = timezone.now()
+    if only_latest:
+        QueuedEmail.objects.filter(to=to, subject=subject).delete()
     QueuedEmail.objects.create(
-        to=to, subject=subject, body=body, next_attempt_at=now, expires_at=expires_at or now + KEEP_TRYING)
+        to=to, subject=subject, body=body, html=html, calendar=calendar, urgent=urgent,
+        next_attempt_at=now, expires_at=expires_at or now + KEEP_TRYING,
+    )
+    if not settings.EMAILS_IN_BACKGROUND:
+        transaction.on_commit(send_queued_emails, robust=True)
+
+
+def forget_address(address: str) -> None:
+    """The account is being deleted."""
+    QueuedEmail.objects.filter(to=address).delete()
 
 
 def send_queued_emails() -> int:
@@ -48,10 +67,14 @@ def send_queued_emails() -> int:
 
 
 def _due():
-    """Only the oldest one for each address, so that "cancelled" never comes before "confirmed"."""
-    older = QueuedEmail.objects.filter(to=OuterRef("to"), pk__lt=OuterRef("pk"))
+    """
+    Urgent ones first. Of each kind only the oldest for each address, so that "cancelled" never
+    comes before "confirmed".
+    """
+    older = QueuedEmail.objects.filter(
+        to=OuterRef("to"), urgent=OuterRef("urgent"), pk__lt=OuterRef("pk"))
     return QueuedEmail.objects.filter(
-        ~Exists(older), next_attempt_at__lte=timezone.now()).order_by("pk")
+        ~Exists(older), next_attempt_at__lte=timezone.now()).order_by("-urgent", "pk")
 
 
 def _send_next(connection) -> bool | None:
@@ -62,14 +85,13 @@ def _send_next(connection) -> bool | None:
         if email is None:
             return None
         try:
-            connection.send_messages([
-                EmailMessage(email.subject, email.body, settings.DEFAULT_FROM_EMAIL, [email.to])])
+            connection.send_messages([_message(email)])
         except OSError as exc:  # includes all errors of smtplib
             _postpone(email, exc)
             if not isinstance(exc, (SMTPRecipientsRefused, SMTPDataError)):
                 server_error = exc  # not only about this email
         except Exception:
-            logger.exception("Email %s about a booking cannot be sent", email.pk)
+            logger.exception("Email %s cannot be sent", email.pk)
             email.delete()
         else:
             email.delete()
@@ -77,6 +99,16 @@ def _send_next(connection) -> bool | None:
     if server_error:
         raise server_error
     return False
+
+
+def _message(email: QueuedEmail) -> EmailMultiAlternatives:
+    message = EmailMultiAlternatives(
+        email.subject, email.body, settings.DEFAULT_FROM_EMAIL, [email.to])
+    if email.html:
+        message.attach_alternative(email.html, "text/html")
+    if email.calendar:
+        message.attach("booking.ics", email.calendar, "text/calendar")
+    return message
 
 
 def _postpone(email: QueuedEmail, exc: Exception) -> None:
@@ -93,5 +125,5 @@ def _delete_expired() -> None:
         expired = QueuedEmail.objects.select_for_update(skip_locked=True).filter(
             expires_at__lte=timezone.now())
         for email in expired:
-            logger.error("Email %s about a booking was not delivered in time: %s", email.pk, email.last_error)
+            logger.error("Email %s was not delivered in time: %s", email.pk, email.last_error)
             email.delete()

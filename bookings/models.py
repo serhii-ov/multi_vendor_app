@@ -110,23 +110,3 @@ class Booking(models.Model):
     @property
     def customer_phone(self) -> str:
         return (self.customer.phone_number or "") if self.customer else self.guest_phone
-
-
-class QueuedEmail(models.Model):
-    """Waits for the command send_emails, which deletes it once it is sent. See mail_queue.py."""
-
-    to = models.EmailField()
-    subject = models.CharField(max_length=300)
-    body = models.TextField()
-    created_at = models.DateTimeField(auto_now_add=True)
-    expires_at = models.DateTimeField()
-    attempts = models.PositiveSmallIntegerField(default=0)
-    next_attempt_at = models.DateTimeField()
-    last_error = models.CharField(max_length=500, blank=True, default="")
-
-    class Meta:
-        ordering = ["pk"]
-        indexes = [models.Index(fields=["to"])]
-
-    def __str__(self):
-        return self.subject

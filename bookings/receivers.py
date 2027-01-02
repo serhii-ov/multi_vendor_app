@@ -1,15 +1,21 @@
 from django.dispatch import receiver
 
+from outbox.signals import sending
 from users.signals import account_deleting, account_exporting
 from vendors.signals import (
     member_leaving, retention_applying, vendor_closing, vendor_erasing, vendor_exporting,
 )
 
-from .models import Booking, QueuedEmail
+from .models import Booking
 from .services import (
     cancel_all, erase_guest_phones, erase_guests, export_user_bookings, export_vendor_bookings,
-    future_bookings, refuse_if_booked,
+    future_bookings, queue_reminders, refuse_if_booked,
 )
+
+
+@receiver(sending)
+def on_sending(sender, **kwargs):
+    queue_reminders()
 
 
 @receiver(member_leaving)
@@ -34,7 +40,6 @@ def on_retention_applying(sender, **kwargs):
 
 @receiver(account_deleting)
 def on_account_deleting(sender, user, **kwargs):
-    QueuedEmail.objects.filter(to=user.email).delete()  # the address is about to be erased
     cancel_all(future_bookings().filter(customer=user), Booking.Side.CUSTOMER)
     cancel_all(future_bookings().filter(provider=user), Booking.Side.BUSINESS, user)
 

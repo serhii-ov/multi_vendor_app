@@ -3,4 +3,5 @@
 {{ note }}
 {% endif %}{% if not approved %}
 {% translate "You can correct the details and send them again on the page of the business." %}
-{% endif %}{% endautoescape %}
+{% endif %}{{ business_url }}
+{% endautoescape %}

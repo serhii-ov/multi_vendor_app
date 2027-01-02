@@ -58,6 +58,7 @@ INSTALLED_APPS = [
     "services.apps.ServicesConfig",
     "bookings.apps.BookingsConfig",
     "audit.apps.AuditConfig",
+    "outbox.apps.OutboxConfig",
 ]
 
 MIDDLEWARE = [
@@ -212,7 +213,10 @@ EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
-EMAIL_TIMEOUT = 10  # seconds; people wait for those about accounts and invitations
+EMAIL_TIMEOUT = 10  # seconds
+# True: emails wait until "manage.py send_emails --watch" sends them, which must always run.
+# False, for development: they are sent at once, while the person waits. Only reminders need the command.
+EMAILS_IN_BACKGROUND = env_bool("EMAILS_IN_BACKGROUND", not DEBUG)
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@localhost")
 
 # Gets an email when a company is waiting for review in the admin site. Empty: no email.
@@ -233,7 +237,7 @@ TWILIO_FROM_NUMBER = os.getenv("TWILIO_FROM_NUMBER", "")
 # Saved with each new account. Change it together with the text in frontend/src/pages/TermsPage.tsx.
 TERMS_VERSION = "2027-01"
 
-# Emails about bookings link to its pages. Empty: no links.
+# Emails link to its pages. Empty: no links.
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173" if DEBUG else "").rstrip("/")
 
 # The frontend page opened from the password reset email. Required in production.

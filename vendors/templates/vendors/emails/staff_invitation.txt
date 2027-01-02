@@ -2,7 +2,12 @@
 {% if invitation.job_title %}
 {% blocktranslate with title=invitation.job_title %}Position: {{ title }}{% endblocktranslate %}
 {% endif %}
-{% blocktranslate with email=invitation.email %}To accept or decline, log in with {{ email }}. If you have no account yet, sign up with this email address first.{% endblocktranslate %} {% blocktranslate %}The invitation is valid for {{ days }} days.{% endblocktranslate %}
+{% blocktranslate with email=invitation.email %}To accept or decline, log in with {{ email }}. If you have no account yet, sign up with this email address first.{% endblocktranslate %}
+{% if businesses_url %}
+{% translate "Log in:" %}{{ businesses_url }}
+{% translate "Sign up:" %}{{ register_url }}
+{% endif %}
+{% blocktranslate %}The invitation is valid for {{ days }} days.{% endblocktranslate %}
 
 {% translate "If you do not know this business, you can ignore this email." %}
 {% endautoescape %}

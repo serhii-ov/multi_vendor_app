@@ -1,7 +1,6 @@
 """Inviting staff, answering invitations and leaving a team."""
 
 from django.conf import settings
-from django.core.mail import send_mail
 from django.db import transaction
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -10,6 +9,8 @@ from rest_framework import status
 
 from audit.services import Action, record
 from common.validators import normalize_email
+from common.links import page_link
+from outbox.services import queue_email
 from vendors.models import StaffInvitation, Vendor, VendorMember
 from vendors.signals import member_leaving
 
@@ -48,19 +49,18 @@ def invite_staff(vendor: Vendor, email: str, job_title: str = "", actor=None) ->
                 status.HTTP_409_CONFLICT,
             )
         record(Action.INVITATION_SENT, vendor=vendor, actor=actor, email=email)
-        # The invitation is also visible in the app, so a mail failure is only logged.
-        transaction.on_commit(lambda: _send_invitation_email(invitation), robust=True)
+        _send_invitation_email(invitation)
     return invitation
 
 
 def _send_invitation_email(invitation: StaffInvitation) -> None:
-    send_mail(
-        subject=_("%(name)s invites you to join their team") % {"name": invitation.vendor.name},
-        message=render_to_string("vendors/emails/staff_invitation.txt", {
+    queue_email(
+        invitation.email,
+        _("%(name)s invites you to join their team") % {"name": invitation.vendor.name},
+        render_to_string("vendors/emails/staff_invitation.txt", {
             "invitation": invitation, "days": settings.RETENTION["INVITATION"].days,
+            "businesses_url": page_link("businesses"), "register_url": page_link("register"),
         }),
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[invitation.email],
     )
 
 

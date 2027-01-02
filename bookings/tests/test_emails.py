@@ -1,22 +1,15 @@
-from datetime import timedelta
-from io import StringIO
-from smtplib import SMTPRecipientsRefused, SMTPServerDisconnected
-from unittest.mock import patch
-
 from django.core import mail
-from django.core.management import call_command
 from django.urls import reverse
-from django.utils import timezone
 
-from bookings.mail_queue import queue_email, send_queued_emails
-from bookings.models import Booking, QueuedEmail
+from bookings.models import Booking
 from bookings.services import queue_reminders
+from outbox.models import QueuedEmail
+from outbox.services import send_queued_emails
 from users.services import delete_account
 from vendors.models import Vendor
 from vendors.services import close_vendor
 
 from .test_bookings import BookingTestCase
-from .test_free_times import KYIV
 
 
 class EmailTestCase(BookingTestCase):
@@ -234,82 +227,41 @@ class ReminderTests(EmailTestCase):
         self.assertEqual(queue_reminders(), 1)
         self.set_now("2027-01-11T10:00")
         mail.outbox.clear()
-        with self.assertLogs("bookings.mail_queue", "ERROR"):
+        with self.assertLogs("outbox.services", "ERROR"):
             self.assertEqual(send_queued_emails(), 0)
         self.assertEqual((mail.outbox, QueuedEmail.objects.count()), ([], 0))
 
 
-class QueueTests(EmailTestCase):
-    def setUp(self):
-        super().setUp()
-        for to in ("a", "b", "a"):
-            queue_email(f"{to}@x.test", f"Subject {QueuedEmail.objects.count()}", "Text")
+class CalendarTests(EmailTestCase):
+    def attached(self, email) -> dict:
+        """The properties of the event in the attached file."""
+        (attachment,) = email.attachments
+        self.assertEqual((attachment.filename, attachment.mimetype), ("booking.ics", "text/calendar"))
+        rows = attachment.content.split("\r\n")
+        self.assertTrue(all(len(row.encode()) <= 75 for row in rows))
+        self.assertNotIn("\n", "".join(rows))
+        lines = attachment.content.replace("\r\n ", "").split("\r\n")
+        self.assertEqual((lines[0], lines[-2:]), ("BEGIN:VCALENDAR", ["END:VCALENDAR", ""]))
+        return dict(line.split(":", 1) for line in lines[1:-2])
 
-    def sending(self, *results):
-        """The answers of the mail server, one for each email."""
-        return patch("django.core.mail.backends.locmem.EmailBackend.send_messages", side_effect=results)
+    def test_booked_and_moved(self):
+        Vendor.objects.filter(pk=self.vendor.pk).update(name="Salon; Nails, \\ Hair " + "ї" * 60)
+        emails = self.sent(self.book, "10:00")
+        booking = Booking.objects.get()
+        event = self.attached(emails[self.customer.email])
+        self.assertEqual(event["SUMMARY"], "Cut\\, Salon\\; Nails\\, \\\\ Hair " + "ї" * 60)
+        self.assertEqual((event["DTSTART"], event["DTEND"]), ("20270104T080000Z", "20270104T090000Z"))
+        self.assertEqual(event["LOCATION"], "Khreshchatyk 1")
+        self.assertIn("With: Staff Doe\\nPhone: +380441112233\\nMove or cancel", event["DESCRIPTION"])
+        self.assertIn(str(booking.pk), event["UID"])
+        self.assertEqual(emails[self.staff.email].attachments, [])
 
-    def later(self, **time):
-        now = timezone.now() + timedelta(**time)
-        self.set_now(now.astimezone(KYIV).strftime("%Y-%m-%dT%H:%M:%S"))
+        self.set_now("2027-01-01T12:01")
+        moved = self.attached(self.sent(self.move, booking, "11:00")[self.customer.email])
+        self.assertEqual((moved["UID"], moved["DTSTART"]), (event["UID"], "20270104T090000Z"))
+        self.assertGreater(int(moved["SEQUENCE"]), int(event["SEQUENCE"]))
 
-    def waiting(self):
-        return [(e.to[0], e.attempts) for e in QueuedEmail.objects.all()]
-
-    def test_sent_once(self):
-        self.assertEqual(send_queued_emails(), 3)
-        self.assertEqual(send_queued_emails(), 0)
-        self.assertEqual([m.subject for m in mail.outbox], ["Subject 0", "Subject 1", "Subject 2"])
-        self.assertFalse(QueuedEmail.objects.exists())
-
-    def test_server_cannot_be_reached(self):
-        with patch("django.core.mail.backends.locmem.EmailBackend.open", side_effect=TimeoutError, create=True):
-            self.assertRaises(TimeoutError, send_queued_emails)
-        self.assertEqual(self.waiting(), [("a", 0), ("b", 0), ("a", 0)])
-        self.assertEqual(send_queued_emails(), 3)
-
-    def test_server_fails_while_sending(self):
-        with self.sending(SMTPServerDisconnected()):
-            self.assertRaises(SMTPServerDisconnected, send_queued_emails)
-        self.assertEqual(self.waiting(), [("a", 1), ("b", 0), ("a", 0)])
-        self.assertEqual(send_queued_emails(), 1)  # the next one is not held up
-
-    def test_one_address_is_refused(self):
-        refused = SMTPRecipientsRefused({"a@x.test": (450, b"Try later")})
-        with self.sending(refused, 1):
-            self.assertEqual(send_queued_emails(), 1)
-        self.assertEqual(self.waiting(), [("a", 1), ("a", 0)])
-        self.assertEqual(send_queued_emails(), 0)  # not yet, and the second one does not overtake
-        self.later(minutes=2)
-        self.assertEqual(send_queued_emails(), 2)
-        self.assertEqual([m.subject for m in mail.outbox], ["Subject 0", "Subject 2"])
-
-    def test_gives_up(self):
-        self.later(days=3)
-        with self.assertLogs("bookings.mail_queue", "ERROR") as logs:
-            self.assertEqual(send_queued_emails(), 0)
-        self.assertNotIn("x.test", str(logs.output))
-        self.assertFalse(QueuedEmail.objects.exists())
-
-    def test_broken_email_does_not_block_others(self):
-        QueuedEmail.objects.filter(subject="Subject 0").update(subject="Two\nlines")
-        with self.sending(ValueError, 1, 1), self.assertLogs("bookings.mail_queue", "ERROR"):
-            self.assertEqual(send_queued_emails(), 2)
-        self.assertFalse(QueuedEmail.objects.exists())
-
-    def test_deleted_account(self):
-        """An address that was erased does not stay in the queue."""
-        self.booked()
-        self.assertTrue(QueuedEmail.objects.filter(to=self.customer.email).exists())
-        address = self.customer.email
-        delete_account(self.customer)
-        self.assertFalse(QueuedEmail.objects.filter(to=address).exists())
-
-    def test_command(self):
-        self.booked("10:00")
-        self.set_now("2027-01-03T11:00")
-        QueuedEmail.objects.all().delete()
-        out = StringIO()
-        call_command("send_emails", stdout=out)
-        self.assertEqual(out.getvalue(), "Sent: 1\n")
-        self.assertTrue(mail.outbox[-1].subject.startswith("Reminder"))
+    def test_others_have_none(self):
+        booking = self.booked("10:00")
+        for email in self.sent(self.set_status, booking, "cancelled", self.admin).values():
+            self.assertEqual(email.attachments, [])

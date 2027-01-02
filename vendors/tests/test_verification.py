@@ -19,7 +19,7 @@ COMPANY = {
 }
 
 
-@override_settings(COMPANY_REVIEW_EMAIL="review@example.com")
+@override_settings(COMPANY_REVIEW_EMAIL="review@example.com", FRONTEND_URL="https://site.test")
 class VerificationTests(RoleTestCase):
     def submit(self, user=None, **changes):
         with self.captureOnCommitCallbacks(execute=True):
@@ -158,3 +158,10 @@ class VerificationTests(RoleTestCase):
         source = (Path(settings.BASE_DIR) / "frontend/src/options.ts").read_text()
         codes = re.search(r'COUNTRY_CODES = \(([^)]*)\)', source).group(1)
         self.assertEqual(set(re.findall(r"\b[A-Z]{2}\b", codes)), COUNTRIES)
+
+    def test_links_in_emails(self):
+        self.submit()
+        row = VendorVerification.objects.get()
+        self.assertIn(f"https://site.test/admin/vendors/vendorverification/{row.pk}/change/", mail.outbox[0].body)
+        self.review("approve")
+        self.assertIn(f"https://site.test/businesses/{self.vendor.pk}", mail.outbox[1].body)

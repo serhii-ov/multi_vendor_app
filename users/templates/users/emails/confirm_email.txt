@@ -1,4 +1,4 @@
-Hi {{ first_name }},
+{% autoescape off %}Hi {{ first_name }},
 
 Your phone number is confirmed. Open the link below to confirm your email address and finish creating your account:
 
@@ -9,3 +9,4 @@ You will be asked for the password you chose when signing up.
 The link is valid until {{ expires_at|date:"DATETIME_FORMAT" }} UTC.
 
 If you did not sign up, ignore this email: no account is created without that password.
+{% endautoescape %}

@@ -2,8 +2,6 @@
 
 import logging
 
-from django.conf import settings
-from django.core.mail import send_mail
 from django.db import transaction
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -11,6 +9,8 @@ from django.utils.translation import gettext as _
 from rest_framework import status
 
 from audit.services import Action, record
+from common.links import page_link
+from outbox.services import queue_email
 from vendors.models import Vendor, VendorMember
 from vendors.signals import member_leaving
 
@@ -126,21 +126,19 @@ def transfer_ownership(owner: VendorMember, new_owner: VendorMember) -> VendorMe
             target=new_owner.user,
         )
         for member in (owner, new_owner):
-            transaction.on_commit(
-                lambda to=member.user.email: _send_transfer_email(to, owner, new_owner), robust=True
-            )
+            _send_transfer_email(member.user.email, owner, new_owner)
     logger.info("Business %s transferred: %s -> %s", owner.vendor_id, owner.pk, new_owner.pk)
     return owner
 
 
 def _send_transfer_email(to: str, old_owner: VendorMember, new_owner: VendorMember) -> None:
-    send_mail(
-        subject=_("%(name)s has a new owner") % {"name": old_owner.vendor.name},
-        message=render_to_string("vendors/emails/ownership_transferred.txt", {
+    queue_email(
+        to,
+        _("%(name)s has a new owner") % {"name": old_owner.vendor.name},
+        render_to_string("vendors/emails/ownership_transferred.txt", {
             "name": old_owner.vendor.name,
             "old_owner": old_owner.user.get_full_name(),
             "new_owner": new_owner.user.get_full_name(),
+            "business_url": page_link(f"businesses/{old_owner.vendor_id}"),
         }),
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[to],
     )

@@ -1,2 +1,3 @@
 {% load i18n %}{% autoescape off %}{% blocktranslate %}{{ new_owner }} is now the owner of {{ name }} on Booking Marketplace. The previous owner, {{ old_owner }}, stays in the team as an admin.{% endblocktranslate %}
+{{ business_url }}
 {% endautoescape %}

@@ -108,10 +108,13 @@ class StaffTests(VendorTestCase):
             return self.call(user or self.owner, "post", "invitations", self.vendor.pk,
                              data={"email": email, "job_title": "Barber"})
 
+    @override_settings(FRONTEND_URL="https://site.test")
     def test_invite_and_accept(self):
         self.assertEqual(self.invite().status_code, 201)
         self.assertEqual(mail.outbox[0].to, ["stranger@example.com"])
         self.assertIn("Position: Barber", mail.outbox[0].body)
+        for path in ("businesses", "register"):
+            self.assertIn(f"https://site.test/{path}\n", mail.outbox[0].body)
 
         invitation = self.call(self.stranger, "get", "my-invitations").data[0]
         self.assertEqual(invitation["vendor_name"], "Salon")
@@ -333,8 +336,8 @@ class WorkTimeTests(VendorTestCase):
         self.second_job("Europe/Kyiv", "09:00", "13:00")
         self.set_day("13:00", "18:00")
         with (
-            patch("vendors.services.work_time.send_mail", side_effect=OSError),
-            self.assertLogs("vendors.services.work_time", "ERROR"),
+            patch("django.core.mail.backends.locmem.EmailBackend.send_messages", side_effect=OSError),
+            self.assertLogs("django", "ERROR"),
         ):
             self.change_timezone("Asia/Tokyo")
         self.vendor.refresh_from_db()

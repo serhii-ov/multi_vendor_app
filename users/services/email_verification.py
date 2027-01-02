@@ -2,13 +2,13 @@
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
-from django.core.mail import send_mail
 from django.db import transaction
 from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from rest_framework import status
 
+from outbox.services import queue_email
 from users.models import PendingRegistration
 
 from .config import conf
@@ -52,12 +52,9 @@ def send_confirmation_email(reg: PendingRegistration) -> None:
     }
     subject = _("Confirm your email address")
     body = render_to_string("users/emails/confirm_email.txt", context)
-    send_mail(
-        subject=subject,
-        message=body,
-        html_message=render_to_string("users/emails/confirm_email.html", context),
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[reg.email],
+    queue_email(
+        reg.email, subject, body, html=render_to_string("users/emails/confirm_email.html", context),
+        urgent=True, expires_at=reg.expires_at, only_latest=True,
     )
     # Not stored, see DEMO_MESSAGES
     reg.demo_message = {"text": f"{subject}\n\n{body}", "link": context["confirm_url"]}

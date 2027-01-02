@@ -152,6 +152,4 @@ def _hash(user, code: str) -> str:
 
 
 def _notify(user, subject: str, enabled: bool) -> None:
-    transaction.on_commit(
-        lambda: send_user_mail(user, subject, "two_factor_changed", {"enabled": enabled}), robust=True
-    )
+    send_user_mail(user, subject, "two_factor_changed", {"enabled": enabled})

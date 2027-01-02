@@ -9,4 +9,6 @@
 {% endif %}{% if vendor.email %}{% blocktranslate with email=vendor.email %}Email: {{ email }}{% endblocktranslate %}
 {% endif %}
 {% translate "If you cannot come, please move or cancel the booking under \"My bookings\" before it begins." %}{{ my_bookings_url }}
+
+{% translate "To add it to your calendar, open the attached file." %}
 {% endautoescape %}

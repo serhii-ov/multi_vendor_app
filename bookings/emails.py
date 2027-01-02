@@ -2,18 +2,23 @@
 Emails about bookings. Call inside the transaction of the change.
 
 The text is written at once, because an account that is being deleted has no name or address
-afterwards. It is sent later, see mail_queue.py.
+afterwards. It is sent later, see outbox/.
 """
 
 from zoneinfo import ZoneInfo
 
-from django.conf import settings
 from django.template.loader import render_to_string
 from django.utils.formats import date_format
 from django.utils.translation import gettext as _
 
-from .mail_queue import queue_email
+from common.links import page_link
+from outbox.services import queue_email
+
+from .calendar_file import calendar_file
 from .models import Booking
+
+# The templates that tell customers when to come
+WITH_CALENDAR = {"created_customer", "moved_customer"}
 
 
 def send_created(booking: Booking, actor=None) -> None:
@@ -68,14 +73,13 @@ def _send(user, subject: str, template: str, booking: Booking, context=None, sta
         "customer": booking.customer_name,
         "provider": booking.provider.get_full_name(),
         "when": f"{date_format(local, 'l')}, {when}",
-        "my_bookings_url": _url("bookings"),
-        "vendor_bookings_url": _url(f"businesses/{booking.vendor_id}/bookings"),
-        "page_url": _url(f"b/{booking.vendor_id}"),
+        "my_bookings_url": page_link("bookings"),
+        "vendor_bookings_url": page_link(f"businesses/{booking.vendor_id}/bookings"),
+        "page_url": page_link(f"b/{booking.vendor_id}"),
         **(context or {}),
     })
-    queue_email(user.email, subject % {"what": f"{booking.service_name}, {when}"}, text, expires_at)
+    queue_email(
+        user.email, subject % {"what": f"{booking.service_name}, {when}"}, text, expires_at=expires_at,
+        calendar=calendar_file(booking) if template in WITH_CALENDAR else "",
+    )
 
-
-def _url(path: str) -> str:
-    """Of a page of the frontend, on a line of its own. They ask for the login if it is needed."""
-    return f"\n{settings.FRONTEND_URL}/{path}" if settings.FRONTEND_URL else ""

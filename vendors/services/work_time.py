@@ -1,24 +1,22 @@
 """Members setting their own work time."""
 
-import logging
 from datetime import datetime, time, timedelta, timezone as dt_timezone
 from zoneinfo import ZoneInfo
 
-from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.mail import send_mail
 from django.db import transaction
 from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from rest_framework import status
 
+from common.links import page_link
+from outbox.services import queue_email
 from vendors.models import (
     MIDNIGHT, Vendor, VendorMember, WorkingHours, has_overlap,
     )
 from .exceptions import VendorError
 
-logger = logging.getLogger(__name__)
 
 DAY = timedelta(days=1)
 WEEK = timedelta(days=7)
@@ -103,18 +101,14 @@ def notify_member_with_conflict(member: VendorMember, reason: str) -> None:
     )
     if other is None:
         return
-    try:
-        send_mail(
-            subject=_("Check your working hours at %(name)s") % {"name": member.vendor.name},
-            message=render_to_string(
-                "vendors/emails/working_hours_conflict.txt",
-                {"vendor": member.vendor, "other": other, "reason": reason},
-            ),
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[member.user.email],
-        )
-    except Exception:  # one bad address must not stop the other emails
-        logger.exception("Could not email member %s about a working hours conflict", member.pk)
+    queue_email(
+        member.user.email,
+        _("Check your working hours at %(name)s") % {"name": member.vendor.name},
+        render_to_string("vendors/emails/working_hours_conflict.txt", {
+            "vendor": member.vendor, "other": other, "reason": reason,
+            "businesses_url": page_link("businesses"),
+        }),
+    )
 
 
 def _span(weekday: int, start: time, end: time) -> tuple[timedelta, timedelta]:

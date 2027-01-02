@@ -3,13 +3,15 @@
 import logging
 
 from django.conf import settings
-from django.core.mail import send_mail
 from django.db import transaction
 from django.template.loader import render_to_string
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from audit.services import Action, record
+from common.links import page_link
+from outbox.services import queue_email
 from vendors.models import Vendor, VendorMember, VendorVerification
 
 logger = logging.getLogger(__name__)
@@ -34,7 +36,7 @@ def submit_company(vendor: Vendor, data: dict, actor) -> VendorVerification:
             },
         )
         record(Action.COMPANY_SUBMITTED, vendor=vendor, actor=actor)
-        transaction.on_commit(lambda: _notify_reviewers(verification), robust=True)
+        _notify_reviewers(verification)
     return verification
 
 
@@ -57,7 +59,7 @@ def recheck_renamed(vendor: Vendor) -> None:
     verification.save()
     vendor.verification = verification  # is_verified may have been loaded before
     if was_approved:  # else the reviewers already know
-        transaction.on_commit(lambda: _notify_reviewers(verification), robust=True)
+        _notify_reviewers(verification)
 
 
 def review_company(verification: VendorVerification, approve: bool, note: str, reviewer) -> None:
@@ -71,7 +73,7 @@ def review_company(verification: VendorVerification, approve: bool, note: str, r
         # Without an actor: customers see the platform, not the name of our employee.
         action = Action.COMPANY_APPROVED if approve else Action.COMPANY_REJECTED
         record(action, vendor=verification.vendor, note=note)
-        transaction.on_commit(lambda: _notify_owner(verification), robust=True)
+        _notify_owner(verification)
     logger.info("Company of business %s: %s", verification.vendor_id, verification.status)
 
 
@@ -84,11 +86,11 @@ def same_company(verification: VendorVerification):
 
 def _notify_reviewers(verification: VendorVerification) -> None:
     if settings.COMPANY_REVIEW_EMAIL:
-        send_mail(
-            subject=_("Company to verify: %(name)s") % {"name": verification.vendor.name},
-            message=_("Review it in the admin site, under Vendor verifications."),
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[settings.COMPANY_REVIEW_EMAIL],
+        url = reverse("admin:vendors_vendorverification_change", args=[verification.pk])
+        queue_email(
+            settings.COMPANY_REVIEW_EMAIL,
+            _("Company to verify: %(name)s") % {"name": verification.vendor.name},
+            _("Review it in the admin site, under Vendor verifications.") + page_link(url),
         )
 
 
@@ -99,12 +101,12 @@ def _notify_owner(verification: VendorVerification) -> None:
         return
     approved = verification.status == Status.APPROVED
     subject = _("%(name)s is verified") if approved else _("%(name)s could not be verified")
-    send_mail(
-        subject=subject % {"name": vendor.name},
-        message=render_to_string("vendors/emails/company_reviewed.txt", {
+    queue_email(
+        owner.user.email,
+        subject % {"name": vendor.name},
+        render_to_string("vendors/emails/company_reviewed.txt", {
             "name": vendor.name, "company": verification.legal_name,
             "approved": approved, "note": verification.review_note,
+            "business_url": page_link(f"businesses/{vendor.pk}"),
         }),
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[owner.user.email],
     )

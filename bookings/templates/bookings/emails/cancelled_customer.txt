@@ -6,4 +6,6 @@
 {% endif %}{% if vendor.email %}{% blocktranslate with email=vendor.email %}Email: {{ email }}{% endblocktranslate %}
 {% endif %}
 {% translate "You can choose another time on the page of the business." %}{{ page_url }}
-{% endif %}{% endautoescape %}
+{% endif %}
+{% translate "If you added the booking to your calendar, please delete it there." %}
+{% endautoescape %}
