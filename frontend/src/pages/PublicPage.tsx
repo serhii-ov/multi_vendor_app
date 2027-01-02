@@ -5,6 +5,7 @@ import { reviewsApi } from "../reviewsApi";
 import { LoadStatus, useLoad } from "../ui";
 import { vendorsApi, type PublicVendor } from "../vendorsApi";
 import { FreeTimes } from "./FreeTimes";
+import { ReportBusiness } from "./ReportBusiness";
 import { ReviewPages, ReviewText } from "./Reviews";
 
 /** What customers see of a business. Opens by a direct link, without logging in. */
@@ -44,6 +45,7 @@ function PublicBusiness({ vendorId }: { vendorId: string }) {
       <ServiceList vendor={vendor} />
       {vendor.staff.length > 0 && <StaffList staff={vendor.staff} />}
       <ReviewList vendorId={vendor.id} />
+      <ReportBusiness vendorId={vendor.id} />
     </>
   );
 }

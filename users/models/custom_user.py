@@ -62,6 +62,8 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
         default=True,
         help_text=_("Unset this instead of deleting accounts: bookings and reviews keep their author."),
     )
+    block_reason = models.CharField(
+        max_length=500, blank=True, default="", editable=False, help_text=_("If an administrator blocked the account."))
 
     session_version = models.PositiveIntegerField(
         default=0, editable=False, help_text=_("Raised to end all sessions, see users/sessions.py."),

@@ -15,6 +15,7 @@ from vendors.models import Vendor, VendorMember
 from vendors.signals import member_leaving
 
 from .exceptions import VendorError
+from .vendor import refuse_if_owner_of_blocked
 from .work_time import notify_member_with_conflict
 
 logger = logging.getLogger(__name__)
@@ -116,6 +117,7 @@ def transfer_ownership(owner: VendorMember, new_owner: VendorMember) -> VendorMe
                 _("The new owner must have a verified email and phone number."),
                 "not_verified", status.HTTP_409_CONFLICT,
             )
+        refuse_if_owner_of_blocked(new_owner.user)
         # In this order: a business can never have two owners.
         owner.role = Role.ADMIN
         owner.save(update_fields=["role"])

@@ -4,6 +4,8 @@ from django.core.exceptions import ValidationError
 from django.forms import BaseInlineFormSet
 from django.utils.translation import gettext_lazy as _
 
+from common.admin import BlockForm
+
 from . import services
 from .models import (
     StaffInvitation, TimeOff, Vendor, VendorMember, VendorVerification, WorkingHours, has_overlap,
@@ -11,22 +13,54 @@ from .models import (
 
 
 class VendorMemberInline(admin.TabularInline):
+    """People can be added, for a business without an owner. The team does everything else."""
+
     model = VendorMember
     extra = 0
     autocomplete_fields = ["user"]
 
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+class VendorForm(BlockForm):
+    def why_not_open(self):
+        owner = services.owner_of(self.instance)
+        if owner is None:
+            return _("It has no owner. Add one to the team first.")
+        return "" if owner.is_active else _("Its owner is blocked. Open the account of the owner first.")
+
 
 @admin.register(Vendor)
 class VendorAdmin(admin.ModelAdmin):
-    list_display = ["name", "email", "phone_number", "timezone", "is_active", "created_at"]
-    list_filter = ["is_active"]
-    search_fields = ["name", "email", "phone_number"]
-    readonly_fields = ["created_at", "updated_at"]
+    form = VendorForm
+    list_display = ["name", "email", "phone_number", "timezone", "is_active", "blocked_at", "created_at"]
+    list_filter = ["is_active", ("blocked_at", admin.EmptyFieldListFilter)]
+    search_fields = [
+        "name", "email", "phone_number", "memberships__user__email",
+        "memberships__user__first_name", "memberships__user__last_name",
+    ]
+    readonly_fields = ["is_active", "blocked_at", "block_reason", "created_at", "updated_at"]
+    about = ["name", "description", "email", "phone_number", "address", "timezone", "currency"]
     inlines = [VendorMemberInline]
+
+    def get_fieldsets(self, request, obj=None):
+        sets = [(None, {"fields": self.about})]
+        if obj:
+            decide = ["decision", "reason"] if self.has_change_permission(request, obj) else []
+            sets.append((_("Blocking"), {"fields": [*self.readonly_fields, *decide]}))
+        return sets
 
     def save_model(self, request, obj, form, change):
         if change:
             services.update_vendor(obj, {})  # the form has already set the new values
+            if form.cleaned_data["decision"] == "block":
+                services.block_vendor(obj, form.cleaned_data["reason"])
+            elif form.cleaned_data["decision"] == "open":
+                services.unblock_vendor(obj)
         else:
             super().save_model(request, obj, form, change)
 
@@ -65,12 +99,23 @@ class TimeOffInline(admin.TabularInline):
 
 @admin.register(VendorMember)
 class VendorMemberAdmin(admin.ModelAdmin):
+    """
+    The rules about owners and booked people are in the services, which the team uses. So
+    here only the job title and the work time can be changed.
+    """
+
     list_display = ["user", "vendor", "role", "job_title", "suspended_at", "created_at"]
     list_filter = ["role"]
     list_select_related = ["user", "vendor"]
     search_fields = ["user__email", "vendor__name"]
     autocomplete_fields = ["user", "vendor"]
     inlines = [WorkingHoursInline, TimeOffInline]
+
+    def get_readonly_fields(self, request, obj=None):
+        return ["user", "vendor", "role", "suspended_at"] if obj else []
+
+    def has_delete_permission(self, request, obj=None):
+        return False  # so a person or a business with a team cannot be deleted either
 
 
 @admin.register(StaffInvitation)

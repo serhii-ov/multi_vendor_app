@@ -1,7 +1,7 @@
 from django.dispatch import receiver
 
 from outbox.signals import sending
-from users.signals import account_deleting, account_exporting
+from users.signals import account_blocking, account_deleting, account_exporting
 from vendors.signals import (
     member_leaving, retention_applying, vendor_closing, vendor_erasing, vendor_exporting,
 )
@@ -36,6 +36,13 @@ def on_vendor_erasing(sender, vendor, **kwargs):
 @receiver(retention_applying)
 def on_retention_applying(sender, **kwargs):
     return {"phone numbers in past bookings": erase_guest_phones()}
+
+
+@receiver(account_blocking)
+def on_account_blocking(sender, user, **kwargs):
+    """As below, but the history shows the platform."""
+    cancel_all(future_bookings().filter(customer=user), Booking.Side.CUSTOMER)
+    cancel_all(future_bookings().filter(provider=user), Booking.Side.BUSINESS)
 
 
 @receiver(account_deleting)

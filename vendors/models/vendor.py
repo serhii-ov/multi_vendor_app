@@ -35,6 +35,9 @@ class Vendor(models.Model):
     is_active = models.BooleanField(
         default=True, help_text=_("Unset this instead of deleting businesses."),
     )
+    blocked_at = models.DateTimeField(
+        null=True, blank=True, editable=False, help_text=_("Closed by an administrator, not by its owner."))
+    block_reason = models.CharField(max_length=500, blank=True, default="", editable=False)
     closed_at = models.DateTimeField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

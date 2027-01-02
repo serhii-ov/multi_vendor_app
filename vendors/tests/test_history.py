@@ -122,7 +122,7 @@ class RetentionTests(RoleTestCase):
         self.assertEqual(TimeOff.objects.count(), 2)
 
         expected = {
-            "expired sign-ups": 0, "contact changes": 0, "SMS counters": 0, "phone numbers in past bookings": 0, "unused photos": 0, "unanswered invitations": 1, "past time off": 1,
+            "expired sign-ups": 0, "contact changes": 0, "SMS counters": 0, "phone numbers in past bookings": 0, "closed complaints": 0, "unused photos": 0, "unanswered invitations": 1, "past time off": 1,
             "closed businesses erased": 1, "account activity": 1, "business history": 1,
         }
         self.assertEqual(apply_retention_rules(), expected)

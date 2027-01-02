@@ -9,6 +9,7 @@ const DAYS = {
   CLOSED_BUSINESS: 365,
   ACCOUNT_ACTIVITY: 180,
   BUSINESS_HISTORY: 730,
+  CLOSED_COMPLAINT: 365,
 };
 const SIGN_UP_HOURS = 24;
 
@@ -50,6 +51,11 @@ export function PrivacyPage() {
             the booking was kept or cancelled.
           </li>
           <li><strong>Your reviews:</strong> the stars, the text, and the answer of the business.</li>
+          <li>
+            <strong>If you report a business:</strong> what you write, and your email address if you are not
+            logged in. Only we see it.
+          </li>
+          <li><strong>If we block you or your business:</strong> the reason.</li>
           <li>
             <strong>If you work for a business:</strong> your role, job title, working hours and time
             off. A reason for time off is optional: please do not write about your health there.
@@ -138,6 +144,7 @@ export function PrivacyPage() {
             closes. If we had checked a review, we keep the fact that there was one, without its content.
             If you delete your account, reviews stay without your name.
           </li>
+          <li><strong>Reports about a business:</strong> {DAYS.CLOSED_COMPLAINT} days after we have dealt with them.</li>
           <li><strong>Logins and changes to your account:</strong> {DAYS.ACCOUNT_ACTIVITY} days.</li>
           <li>
             <strong>The history of a business:</strong> {DAYS.BUSINESS_HISTORY} days. It includes the

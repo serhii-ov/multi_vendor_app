@@ -351,7 +351,7 @@ class WorkTimeTests(VendorTestCase):
         )
         self.client.force_login(admin_user)
         data = {
-            "name": "Salon", "timezone": "Europe/Kyiv", "currency": "USD", "is_active": "on",
+            "name": "Salon", "timezone": "Europe/Kyiv", "currency": "USD",
             "memberships-TOTAL_FORMS": 0, "memberships-INITIAL_FORMS": 0, **changes,
         }
         with self.captureOnCommitCallbacks(execute=True):
@@ -369,22 +369,23 @@ class WorkTimeTests(VendorTestCase):
     def test_reactivation_notifies_only_members_with_a_conflict(self):
         self.set_day("09:00", "13:00")
         self.hours(self.owner, member=self.owner_member, intervals=self.WEEK)
-        self.assertEqual(self.admin_save_vendor(is_active=""), [])
+        self.admin_save_vendor(decision="block", reason="Spam")
         self.second_job("Europe/Kyiv", "12:00", "18:00")  # allowed while Salon is closed
-        self.assertEqual(self.admin_save_vendor(is_active="", timezone="UTC"), [])  # still closed
+        self.assertEqual(self.admin_save_vendor(timezone="UTC"), [])  # still closed
 
-        outbox = self.admin_save_vendor()
-        self.assertEqual([m.to for m in outbox], [["staff@example.com"]])
-        self.assertIn("Salon is open again", outbox[0].body)
-        self.assertIn("Second", outbox[0].body)
-        self.assertNotIn("is now", outbox[0].body)
-        self.assertEqual(self.admin_save_vendor(), [])  # already open
+        emails = {m.to[0]: m for m in self.admin_save_vendor(decision="open")}
+        self.assertEqual(set(emails), {"owner@example.com", "staff@example.com"})
+        body = emails["staff@example.com"].body
+        self.assertIn("Salon is open again", body)
+        self.assertIn("Second", body)
+        self.assertNotIn("is now", body)
+        self.assertEqual(self.admin_save_vendor(), [])
 
     def test_reactivation_without_a_conflict_is_silent(self):
         self.set_day("09:00", "13:00")
-        self.admin_save_vendor(is_active="")
+        self.admin_save_vendor(decision="block", reason="Spam")
         self.second_job("Europe/Kyiv", "13:00", "18:00")
-        self.assertEqual(self.admin_save_vendor(), [])
+        self.assertEqual([m.to for m in self.admin_save_vendor(decision="open")], [["owner@example.com"]])
 
     def test_time_off(self):
         args = ["time-off", self.vendor.pk, self.staff_member.pk]

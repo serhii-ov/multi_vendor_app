@@ -22,9 +22,21 @@ def create_vendor(user, data: dict) -> VendorMember:
             "not_verified", status.HTTP_403_FORBIDDEN,
         )
     with transaction.atomic():
+        refuse_if_owner_of_blocked(user)
         vendor = Vendor.objects.create(**data)
         record(Action.VENDOR_CREATED, vendor=vendor, actor=user)
         return VendorMember.objects.create(vendor=vendor, user=user, role=Role.OWNER)
+
+
+def refuse_if_owner_of_blocked(user) -> None:
+    """Whoever owns a business that we have blocked gets no other one."""
+    if Vendor.objects.filter(
+        blocked_at__isnull=False, memberships__user=user, memberships__role=Role.OWNER,
+    ).exists():
+        raise VendorError(
+            _("We have blocked a business of this person, so they cannot own another one."),
+            "owner_blocked", status.HTTP_403_FORBIDDEN,
+        )
 
 
 def _changes(old: Vendor, new: Vendor) -> dict:

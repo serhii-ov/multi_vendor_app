@@ -9,6 +9,7 @@ From user to vendor:
 Modules:
     exceptions   VendorError
     vendor       creating, editing and closing a business
+    blocking     closing a business that breaks the rules
     roles        admins, suspension, transferring the ownership
     team         invitations, joining and leaving
     work_time    the regular week, and overlaps with other businesses
@@ -19,6 +20,7 @@ Modules:
 """
 
 from .account import forget_user
+from .blocking import block_vendor, owner_of, unblock_vendor
 from .exceptions import VendorError
 from .export import export_user_data, export_vendor
 from .retention import apply_retention_rules
@@ -41,6 +43,7 @@ __all__ = [
     "VendorError",
     "accept_invitation",
     "apply_retention_rules",
+    "block_vendor",
     "cancel_invitation",
     "change_job_title",
     "change_role",
@@ -54,6 +57,7 @@ __all__ = [
     "forget_user",
     "invitations_for",
     "invite_staff",
+    "owner_of",
     "pending_invitations",
     "remove_member",
     "restore_member",
@@ -63,6 +67,7 @@ __all__ = [
     "submit_company",
     "suspend_member",
     "transfer_ownership",
+    "unblock_vendor",
     "update_vendor",
     "verification_of",
 ]

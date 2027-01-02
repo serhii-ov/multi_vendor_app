@@ -11,6 +11,7 @@ from users.models import ContactChange, PendingRegistration, TwoFactor
 from users.signals import account_deleting
 
 from .avatar import delete_photo_later
+from .blocking import DELETED
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -34,7 +35,7 @@ def delete_account(user) -> None:
         ContactChange.objects.filter(user=user).delete()
         PendingRegistration.objects.filter(user=user).delete()
 
-        user.email = f"deleted-{user.pk}@deleted.invalid"  # .invalid never resolves (RFC 2606)
+        user.email = f"deleted-{user.pk}{DELETED}"  # .invalid never resolves (RFC 2606)
         user.phone_number = None
         user.first_name = "Deleted"
         user.last_name = "user"

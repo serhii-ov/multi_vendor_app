@@ -1,0 +1,9 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate %}Hi {{ first_name }},{% endblocktranslate %}
+
+{% if blocked %}{% translate "We have blocked your account. You cannot log in, your future bookings are cancelled, and businesses you own are closed." %}
+
+{% blocktranslate %}Reason: {{ reason }}{% endblocktranslate %}
+
+{% translate "If you think this is a mistake, write to us at the address in the terms of service:" %}{{ terms_url }}
+{% else %}{% translate "Your account is open again and you can log in. Cancelled bookings do not come back. Businesses you own stay closed until we open them." %}
+{% endif %}{% endautoescape %}

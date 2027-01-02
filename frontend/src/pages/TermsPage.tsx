@@ -99,7 +99,15 @@ export function TermsPage() {
           <li>Publishing anything illegal, misleading or offensive.</li>
           <li>Trying to get into other people’s accounts, or disturbing how the website works.</li>
         </ul>
-        <p>We can block accounts and close businesses that break these rules.</p>
+        <p>
+          You can tell us about a business that breaks these rules with “Report this business” on its
+          page. We do not tell the business who wrote to us.
+        </p>
+        <p>
+          We can block accounts and businesses that break these rules. We then email the reason, and
+          cancel their future bookings. Whoever owns a blocked business cannot open or take over another.
+          If you think we are wrong, write to {OPERATOR.email}, and we will look at it again.
+        </p>
       </Section>
 
       <Section title="7. Your data">

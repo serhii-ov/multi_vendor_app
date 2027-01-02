@@ -7,6 +7,7 @@ from drf_spectacular.views import (
     )
 
 from bookings import views as bookings
+from complaints.views import ComplaintView
 from reviews import views as reviews
 from services.public import PublicVendorView
 
@@ -71,6 +72,9 @@ urlpatterns = [
     path(
         "api/v1/public/vendors/<uuid:vendor_id>/reviews/",
         reviews.PublicReviewListView.as_view(), name="public-reviews",
+    ),
+    path(
+        "api/v1/public/vendors/<uuid:vendor_id>/complaints/", ComplaintView.as_view(), name="complaints",
     ),
     path("api/v1/reviews/", reviews.MyReviewListView.as_view(), name="my-reviews"),
     path("api/v1/bookings/<uuid:booking_id>/review/", reviews.MyReviewView.as_view(), name="my-review"),

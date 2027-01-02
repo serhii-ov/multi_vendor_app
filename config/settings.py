@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     "audit.apps.AuditConfig",
     "outbox.apps.OutboxConfig",
     "reviews.apps.ReviewsConfig",
+    "complaints.apps.ComplaintsConfig",
 ]
 
 MIDDLEWARE = [
@@ -160,6 +161,7 @@ REST_FRAMEWORK = {
         "staff_invitation": os.getenv("THROTTLE_STAFF_INVITATION", "30/hour"),
         "booking": os.getenv("THROTTLE_BOOKING", "20/hour"),
         "review": os.getenv("THROTTLE_REVIEW", "20/hour"),
+        "complaint": os.getenv("THROTTLE_COMPLAINT", "5/hour"),
     },
 }
 
@@ -179,6 +181,7 @@ RETENTION = {
     "CLOSED_BUSINESS": timedelta(days=365),  # after closing; it can be reopened until then
     "ACCOUNT_ACTIVITY": timedelta(days=180),  # logins, password changes, ...
     "BUSINESS_HISTORY": timedelta(days=730),
+    "CLOSED_COMPLAINT": timedelta(days=365),  # after we have dealt with it
 }
 
 SIMPLE_JWT = {
@@ -221,7 +224,7 @@ EMAIL_TIMEOUT = 10  # seconds
 EMAILS_IN_BACKGROUND = env_bool("EMAILS_IN_BACKGROUND", not DEBUG)
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@localhost")
 
-# Gets an email when a company or a customer review is waiting for a check in the admin site. Empty: no email.
+# Gets an email when a company, a review or a complaint is waiting in the admin site. Empty: no email.
 COMPANY_REVIEW_EMAIL = os.getenv("COMPANY_REVIEW_EMAIL", "")
 
 # For demonstrations: the sign-up and profile pages show the SMS codes and emails themselves.

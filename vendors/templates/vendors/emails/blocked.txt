@@ -1,0 +1,7 @@
+{% load i18n %}{% autoescape off %}{% if blocked %}{% blocktranslate %}We have blocked your business {{ name }}. Its page is closed, its future bookings are cancelled and the customers have been told.{% endblocktranslate %}
+
+{% blocktranslate %}Reason: {{ reason }}{% endblocktranslate %}
+
+{% translate "You cannot open or take over another business. If you think this is a mistake, write to us at the address in the terms of service:" %}{{ terms_url }}
+{% else %}{% blocktranslate %}Your business {{ name }} is open again. Cancelled bookings do not come back.{% endblocktranslate %}{{ business_url }}
+{% endif %}{% endautoescape %}

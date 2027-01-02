@@ -24,6 +24,7 @@ Modules:
     mail                 sending a templated email
     password             changing and resetting a password (not part of the sign-up)
     contact_change       changing the email or phone number of an account
+    blocking             blocking a person who breaks the rules
     account              account deletion by the user (not part of the sign-up)
 """
 
@@ -31,6 +32,7 @@ from .account import delete_account
 from .avatar import (
     clean_old_photos, delete_photo_later, delete_unused_photos, process_avatar, unused_photos,
 )
+from .blocking import DELETED, block_user, unblock_user
 from .contact_change import (
     cancel_contact_changes, confirm_contact_change, purge_contact_changes, start_contact_change,
 )
@@ -53,7 +55,9 @@ from .two_factor import (
 )
 
 __all__ = [
+    "DELETED",
     "RegistrationError",
+    "block_user",
     "build_confirm_url",
     "cancel_contact_changes",
     "check_second_factor",
@@ -84,6 +88,7 @@ __all__ = [
     "start_login",
     "start_registration",
     "two_factor_of",
+    "unblock_user",
     "unused_photos",
     "verify_phone_code",
 ]

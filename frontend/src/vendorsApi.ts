@@ -142,6 +142,9 @@ export const vendorsApi = {
 
   /** Works without logging in. */
   publicPage: (vendorId: string) => send<PublicVendor>(`/public/vendors/${vendorPath(vendorId)}`),
+  /** Tell the administrators that it breaks the rules. Without a login, `email` is required. */
+  complain: (id: string, input: { reason: string; text: string; email?: string }, loggedIn: boolean) =>
+    (loggedIn ? sendAuthed : send)<null>(`/public/vendors/${encodeURIComponent(id)}/complaints/`, { method: "POST", json: input }),
 
   company: (vendorId: string) => get<Company>(`${vendorPath(vendorId)}verification/`),
   /** Starts a new review, also if the company was verified before. */
