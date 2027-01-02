@@ -26,6 +26,13 @@ function Business({ vendorId }: { vendorId: string }) {
           <VendorForm vendor={me.vendor}
             onSave={async (input) => setData(await vendorsApi.update(vendorId, input))} />
         ) : <Details vendor={me.vendor} />}
+        <p>
+          <Link to={`/b/${vendorId}`}>Public page</Link>{" "}
+          <span className="muted">
+            Anyone with the link sees the details above, the services that are not hidden, and the
+            names, photos and job titles of those who provide them.
+          </span>
+        </p>
       </section>
       <TeamSection me={me} onTransferred={setData} onMemberRemoved={() => setRemovals((n) => n + 1)} />
       {/* Who leaves the team no longer provides services: `key` loads them again. */}

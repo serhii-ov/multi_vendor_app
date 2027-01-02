@@ -191,7 +191,8 @@ function toApiError(status: number, body: unknown): ApiError {
   );
 }
 
-async function send<T>(path: string, options: Options = {}, token?: string | null): Promise<T> {
+/** A request without logging in. */
+export async function send<T>(path: string, options: Options = {}, token?: string | null): Promise<T> {
   // The interface is in English, so ask Django for English messages too.
   const headers: Record<string, string> = { Accept: "application/json", "Accept-Language": "en" };
   if (token) headers.Authorization = `Bearer ${token}`;

@@ -6,6 +6,8 @@ from drf_spectacular.views import (
     SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView,
     )
 
+from services.public import PublicVendorView
+
 urlpatterns = [
     path("admin/", admin.site.urls),
     
@@ -26,6 +28,7 @@ urlpatterns = [
     path("api/v1/auth/", include("users.urls")),
     path("api/v1/vendors/", include("vendors.urls")),
     path("api/v1/vendors/<uuid:vendor_id>/services/", include("services.urls")),
+    path("api/v1/public/vendors/<uuid:vendor_id>/", PublicVendorView.as_view(), name="public-vendor"),
         
 ]
 

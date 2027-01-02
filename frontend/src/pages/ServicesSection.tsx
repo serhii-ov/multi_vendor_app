@@ -1,14 +1,7 @@
 import { useState, type SubmitEvent } from "react";
+import { formatDuration, formatPrice } from "../format";
 import { ErrorMessage, Field, LoadStatus, text, TextAreaField, useAction, useLoad } from "../ui";
 import { vendorsApi, type Member, type Membership, type Service, type ServiceInput } from "../vendorsApi";
-
-const formatPrice = (price: string, currency: string) =>
-  new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(Number(price));
-
-function formatDuration(minutes: number): string {
-  const hours = Math.floor(minutes / 60);
-  return [hours && `${hours} h`, minutes % 60 && `${minutes % 60} min`].filter(Boolean).join(" ");
-}
 
 /** What the business offers. The whole team sees it; the owner and admins edit it. */
 export function ServicesSection({ me }: { me: Membership }) {

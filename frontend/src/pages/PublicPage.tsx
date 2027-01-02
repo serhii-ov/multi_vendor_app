@@ -1,0 +1,96 @@
+import { useEffect } from "react";
+import { useParams } from "react-router";
+import { formatDuration, formatPrice } from "../format";
+import { LoadStatus, useLoad } from "../ui";
+import { vendorsApi, type PublicVendor } from "../vendorsApi";
+
+/** What customers see of a business. Opens by a direct link, without logging in. */
+export function PublicPage() {
+  const { vendorId = "" } = useParams();
+  return <PublicBusiness key={vendorId} vendorId={vendorId} />;
+}
+
+function PublicBusiness({ vendorId }: { vendorId: string }) {
+  const { data: vendor, error, reload } = useLoad(() => vendorsApi.publicPage(vendorId));
+
+  useEffect(() => {
+    if (!vendor) return;
+    const before = document.title;
+    document.title = vendor.name;
+    return () => { document.title = before; };
+  }, [vendor]);
+
+  if (error?.status === 404) {
+    return (
+      <section className="card">
+        <h1>Business not found</h1>
+        <p>The link may be wrong, or the business has closed.</p>
+      </section>
+    );
+  }
+  if (!vendor) return <section className="card"><LoadStatus error={error} reload={reload} /></section>;
+  return (
+    <>
+      <section className="card">
+        <h1>{vendor.name} {vendor.is_verified && <span className="badge ok">Verified</span>}</h1>
+        {vendor.description && <p className="pre-line">{vendor.description}</p>}
+        {vendor.phone_number && <p>Phone: <a href={`tel:${vendor.phone_number}`}>{vendor.phone_number}</a></p>}
+        {vendor.email && <p className="pre-line">Email: <a href={`mailto:${vendor.email}`}>{vendor.email}</a></p>}
+      </section>
+      <ServiceList vendor={vendor} />
+      {vendor.staff.length > 0 && <StaffList staff={vendor.staff} />}
+    </>
+  );
+}
+
+function ServiceList({ vendor }: { vendor: PublicVendor }) {
+  return (
+    <section className="card">
+      <h2>Services</h2>
+      {vendor.services.length === 0 && <p>There are no services yet.</p>}
+      <ul className="list">
+        {vendor.services.map((service) => {
+          const providers = vendor.staff.filter(({ id }) => service.provider_ids.includes(id));
+          return (
+            <li key={service.id}>
+              <div className="item">
+                <div className="grow">
+                  <strong>{service.name}</strong>
+                  <p className="muted">
+                    {formatDuration(service.duration_minutes)}
+                    {providers.length > 0 && ` · with ${providers.map((p) => p.full_name).join(", ")}`}
+                  </p>
+                  {service.description && <p className="pre-line">{service.description}</p>}
+                </div>
+                <strong>{formatPrice(service.price, vendor.currency)}</strong>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function StaffList({ staff }: Pick<PublicVendor, "staff">) {
+  return (
+    <section className="card">
+      <h2>Team</h2>
+      <ul className="list">
+        {staff.map((person) => (
+          <li key={person.id}>
+            <div className="item">
+              {person.avatar
+                ? <img className="avatar small" src={person.avatar} alt="" />
+                : <div className="avatar small" aria-hidden="true">{person.full_name.slice(0, 1)}</div>}
+              <div className="grow">
+                <strong>{person.full_name}</strong>
+                {person.job_title && <p className="muted">{person.job_title}</p>}
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

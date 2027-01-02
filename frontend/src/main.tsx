@@ -10,6 +10,7 @@ import { HistoryPage } from "./pages/HistoryPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MemberPage } from "./pages/MemberPage";
 import { ProfilePage } from "./pages/ProfilePage";
+import { PublicPage } from "./pages/PublicPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import "./styles.css";
@@ -54,6 +55,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="register" element={<RegisterPage />} />
               <Route path="password/forgot" element={<ForgotPasswordPage />} />
             </Route>
+            <Route path="b/:vendorId" element={<PublicPage />} />
             <Route path="register/confirm" element={<ConfirmEmailPage />} />
             <Route path="password/reset" element={<ResetPasswordPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />

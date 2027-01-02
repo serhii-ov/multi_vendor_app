@@ -1,8 +1,9 @@
 /**
  * Typed calls of the vendors/ and services/ apps (/api/v1/vendors/).
- * Types match vendors/serializers.py and services/serializers.py.
+ * Types match vendors/serializers.py and services/serializers.py;
+ * the public page is in services/public.py.
  */
-import { sendAuthed, type AuditEvent, type Page } from "./api";
+import { send, sendAuthed, type AuditEvent, type Page } from "./api";
 
 export type Role = "owner" | "admin" | "staff";
 
@@ -80,6 +81,12 @@ export interface Service {
 export type ServiceInput =
   Pick<Service, "name" | "description" | "price" | "provider_ids"> & { duration_minutes: string };
 
+/** What anyone sees of a business, without logging in. */
+export interface PublicVendor extends Omit<Vendor, "created_at"> {
+  services: Omit<Service, "is_hidden" | "created_at">[];
+  staff: Pick<Member, "id" | "full_name" | "avatar" | "job_title">[]; // who can be booked
+}
+
 /** An invitation the current user has received. */
 export interface MyInvitation {
   id: string;
@@ -126,6 +133,9 @@ export const vendorsApi = {
   detail: (vendorId: string) => get<Membership>(vendorPath(vendorId)),
   update: (vendorId: string, input: Partial<VendorInput>) =>
     patch<Membership>(vendorPath(vendorId), input),
+
+  /** Works without logging in. */
+  publicPage: (vendorId: string) => send<PublicVendor>(`/public/vendors/${vendorPath(vendorId)}`),
 
   company: (vendorId: string) => get<Company>(`${vendorPath(vendorId)}verification/`),
   /** Starts a new review, also if the company was verified before. */
