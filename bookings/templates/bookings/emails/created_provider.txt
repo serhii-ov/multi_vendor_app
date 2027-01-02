@@ -1,6 +1,6 @@
 {% load i18n %}{% autoescape off %}{% blocktranslate %}Hi {{ first_name }},{% endblocktranslate %}
 
-{% blocktranslate with name=vendor.name %}{{ customer }} has booked you at {{ name }}.{% endblocktranslate %}
+{% if booking.customer %}{% blocktranslate with name=vendor.name %}{{ customer }} has booked you at {{ name }}.{% endblocktranslate %}{% else %}{% blocktranslate with name=vendor.name %}{{ name }} has entered a booking with you for {{ customer }}.{% endblocktranslate %}{% endif %}
 
 {% include "bookings/emails/_details.txt" %}
 {% translate "You can see the customer's phone number, or cancel, under \"Bookings\" on the page of the business." %}

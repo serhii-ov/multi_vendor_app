@@ -1,11 +1,14 @@
 from django.dispatch import receiver
 
 from users.signals import account_deleting, account_exporting
-from vendors.signals import member_leaving, vendor_closing, vendor_exporting
+from vendors.signals import (
+    member_leaving, retention_applying, vendor_closing, vendor_erasing, vendor_exporting,
+)
 
 from .models import Booking
 from .services import (
-    cancel_all, export_user_bookings, export_vendor_bookings, future_bookings, refuse_if_booked,
+    cancel_all, erase_guest_phones, erase_guests, export_user_bookings, export_vendor_bookings,
+    future_bookings, refuse_if_booked,
 )
 
 
@@ -17,6 +20,16 @@ def on_member_leaving(sender, member, **kwargs):
 @receiver(vendor_closing)
 def on_vendor_closing(sender, vendor, actor, **kwargs):
     cancel_all(future_bookings().filter(vendor=vendor), Booking.Side.BUSINESS, actor)
+
+
+@receiver(vendor_erasing)
+def on_vendor_erasing(sender, vendor, **kwargs):
+    erase_guests(vendor)
+
+
+@receiver(retention_applying)
+def on_retention_applying(sender, **kwargs):
+    return {"phone numbers in past bookings": erase_guest_phones()}
 
 
 @receiver(account_deleting)

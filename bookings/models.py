@@ -9,6 +9,7 @@ from django.db import models
 from django.db.models import F, Func, Q
 from django.utils.translation import gettext_lazy as _
 
+from common.validators import no_links_validator, phone_validator
 from services.models import Service
 from vendors.models import Vendor
 
@@ -42,7 +43,16 @@ class Booking(models.Model):
     vendor = models.ForeignKey(Vendor, on_delete=models.PROTECT, related_name="bookings")
     service = models.ForeignKey(Service, null=True, on_delete=models.SET_NULL, related_name="bookings")
     customer = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="bookings"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="bookings",
+        help_text=_("Empty if the business entered the booking, for example after a phone call."),
+    )
+    guest_name = models.CharField(
+        max_length=150, blank=True, default="", validators=[no_links_validator],
+        help_text=_("Of a customer without an account, as the business entered it."),
+    )
+    guest_phone = models.CharField(
+        max_length=16, blank=True, default="", validators=[phone_validator],
+        help_text=_("Erased by the retention rules once the booking is over."),
     )
     provider = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="provided_bookings"
@@ -70,6 +80,11 @@ class Booking(models.Model):
             models.CheckConstraint(condition=Q(ends_at__gt=F("starts_at")), name="bookings_end_after_start"),
             models.CheckConstraint(
                 condition=Q(blocked_until__gte=F("ends_at")), name="bookings_blocked_after_end"),
+            models.CheckConstraint(
+                condition=Q(customer__isnull=False, guest_name="", guest_phone="")
+                | (Q(customer__isnull=True) & ~Q(guest_name="")),
+                name="bookings_customer_or_guest",
+            ),
             ExclusionConstraint(
                 name="bookings_no_double_booking",
                 expressions=[
@@ -82,3 +97,11 @@ class Booking(models.Model):
 
     def __str__(self):
         return f"{self.service_name}, {self.starts_at:%Y-%m-%d %H:%M}"
+
+    @property
+    def customer_name(self) -> str:
+        return self.customer.get_full_name() if self.customer else self.guest_name
+
+    @property
+    def customer_phone(self) -> str:
+        return (self.customer.phone_number or "") if self.customer else self.guest_phone

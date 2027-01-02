@@ -10,7 +10,7 @@ from users.services import (
     unused_photos,
 )
 from vendors.models import StaffInvitation, TimeOff, Vendor, VendorVerification
-from vendors.signals import vendor_erasing
+from vendors.signals import retention_applying, vendor_erasing
 
 ERASED_NAME = "Closed business"
 
@@ -30,6 +30,8 @@ def apply_retention_rules(dry_run: bool = False) -> dict[str, int]:
             "closed businesses erased": _erase_closed_vendors(now - keep["CLOSED_BUSINESS"]),
             **delete_old_events(now - keep["ACCOUNT_ACTIVITY"], now - keep["BUSINESS_HISTORY"]),
         }
+        for _receiver, part in retention_applying.send(sender=Vendor):
+            counts.update(part)
         transaction.set_rollback(dry_run)
     # Files cannot be rolled back, so they come last.
     counts["unused photos"] = len(unused_photos()) if dry_run else delete_unused_photos()

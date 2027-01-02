@@ -1,7 +1,9 @@
 from unittest.mock import patch
 
 from django.core import mail
+from django.urls import reverse
 
+from bookings.models import Booking
 from users.services import delete_account
 from vendors.models import Vendor
 from vendors.services import close_vendor
@@ -63,6 +65,20 @@ class EmailTests(BookingTestCase):
         # Who cancels their own booking knows it already
         emails = self.sent(self.set_status, self.booked(), "cancelled", self.staff)
         self.assertEqual(list(emails), [self.customer.email])
+
+    def test_entered_by_the_business(self):
+        def enter(user, clock):
+            self.client.force_authenticate(user)
+            return self.client.post(reverse("vendor-bookings", args=[self.vendor.pk]), {
+                "service_id": self.service.pk, "starts_at": f"2027-01-04T{clock}:00+02:00",
+                "customer_name": "Olha Call", "customer_phone": "+380509990001"}, format="json")
+
+        emails = self.sent(enter, self.owner, "10:00")
+        self.assertEqual(list(emails), [self.staff.email])
+        self.assertIn("Salon has entered a booking with you for Olha Call.", emails[self.staff.email].body)
+        self.assertEqual(self.sent(enter, self.staff, "11:00"), {})
+        emails = self.sent(self.set_status, Booking.objects.first(), "cancelled")
+        self.assertEqual(list(emails), [self.staff.email])
 
     def test_completed_sends_nothing(self):
         booking = self.booked()

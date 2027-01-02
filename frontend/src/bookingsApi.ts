@@ -29,6 +29,7 @@ export interface MyBooking extends Booking {
 
 export interface VendorBooking extends Booking {
   customer_name: string;
+  has_account: boolean; // false: entered by the business, so no emails reach the customer
   customer_phone: string | null; // hidden once the time is over
   outside_work_time: boolean; // the person now has time off or other hours
   no_longer_provides: boolean; // the person was taken off the service
@@ -39,6 +40,12 @@ export interface BookingInput {
   starts_at: string;
   provider_id: string | null; // null: anyone who is free
   price: string; // what the customer sees: refused if it has changed
+}
+
+/** A booking the business enters for a customer who called. */
+export interface EnteredBookingInput extends Omit<BookingInput, "price"> {
+  customer_name: string;
+  customer_phone: string;
 }
 
 const vendorPath = (vendorId: string) => `/vendors/${encodeURIComponent(vendorId)}/bookings/`;
@@ -62,6 +69,8 @@ export const bookingsApi = {
   /** Staff get only the bookings with them. */
   ofVendor: (vendorId: string, when: When, page: number) =>
     sendAuthed<Page<VendorBooking>>(`${vendorPath(vendorId)}?when=${when}&page=${page}`),
+  enter: (vendorId: string, input: EnteredBookingInput) =>
+    sendAuthed<VendorBooking>(vendorPath(vendorId), { method: "POST", json: input }),
   setStatus: (vendorId: string, id: string, status: Exclude<BookingStatus, "confirmed">) =>
     sendAuthed<VendorBooking>(`${vendorPath(vendorId)}${id}/status/`, { method: "PUT", json: { status } }),
 };

@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext as _
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 
@@ -17,7 +18,7 @@ from . import services
 from .free_times import MAX_DAYS_AHEAD, free_times, next_free_day, today_in
 from .models import Booking
 from .serializers import (
-    CreateBookingSerializer, MyBookingSerializer, StatusSerializer, VendorBookingSerializer, WhenSerializer,
+    CreateBookingSerializer, EnterBookingSerializer, MyBookingSerializer, StatusSerializer, VendorBookingSerializer, WhenSerializer,
 )
 
 
@@ -137,6 +138,21 @@ class VendorBookingListView(VendorBookingsAPIView):
         """Staff see only bookings with them. Paginated with ?page=."""
         page, paginator = _page(request, self, self.bookings())
         return paginator.get_paginated_response(self.data(page))
+
+    @extend_schema(request=EnterBookingSerializer, responses={201: VendorBookingSerializer})
+    def post(self, request, vendor_id):
+        """Enter a booking for a customer who called. Only free times; staff only for themselves."""
+        data = self.validated(EnterBookingSerializer).validated_data
+        member_id = data.get("provider_id")
+        if not self.me.is_manager:
+            if member_id not in (None, self.me.pk):
+                raise PermissionDenied(_("You can only enter bookings with yourself."))
+            member_id = self.me.pk
+        booking = services.enter_booking(
+            get_public_service(vendor_id, data["service_id"]), data["starts_at"],
+            data["customer_name"], data.get("customer_phone", ""), member_id, actor=request.user,
+        )
+        return Response(self.data([booking])[0], status=status.HTTP_201_CREATED)
 
 
 class VendorBookingStatusView(VendorBookingsAPIView):

@@ -15,3 +15,7 @@ member_leaving = Signal()
 
 # Sent when a business closes, in the same transaction. Arguments: vendor, actor.
 vendor_closing = Signal()
+
+# Sent by apply_retention_rules(), in its transaction. Receivers delete what their app no
+# longer needs and return {what: number of rows}.
+retention_applying = Signal()

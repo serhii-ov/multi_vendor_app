@@ -62,6 +62,10 @@ export function PrivacyPage() {
             no account.
           </li>
           <li>
+            <strong>If you book by phone:</strong> the name and phone number the business enters for
+            you, even if you have no account.
+          </li>
+          <li>
             <strong>Activity:</strong> logins and changes to your account, and important changes in a
             business with the name of the person who made them.
           </li>
@@ -121,7 +125,9 @@ export function PrivacyPage() {
           <li><strong>An unfinished sign-up:</strong> {SIGN_UP_HOURS} hours.</li>
           <li>
             <strong>Bookings:</strong> as long as you have an account. After that they stay without your
-            name and contacts, because the business needs its records.
+            name and contacts, because the business needs its records. If a business entered the booking
+            for you, your phone number is deleted within a day after it, and your name {DAYS.CLOSED_BUSINESS}{" "}
+            days after the business closes.
           </li>
           <li><strong>Logins and changes to your account:</strong> {DAYS.ACCOUNT_ACTIVITY} days.</li>
           <li>

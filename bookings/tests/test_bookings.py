@@ -438,3 +438,98 @@ class SimultaneousTests(TransactionTestCase):
     def test_different_times(self):
         results = self.race(*[(c, self.service, timedelta(hours=9 + n)) for n, c in enumerate(self.customers[:3])])
         self.assertEqual(results, ["booked"] * 3)
+
+
+class EnteredBookingTests(BookingTestCase):
+    """Bookings the business enters itself, for customers who call."""
+
+    def enter(self, user=None, clock="10:00", **data):
+        self.client.force_authenticate(user or self.owner)
+        starts_at = datetime.fromisoformat(f"{MONDAY}T{clock}").replace(tzinfo=KYIV)
+        return self.client.post(reverse("vendor-bookings", args=[self.vendor.pk]), {
+            "service_id": self.service.pk, "starts_at": starts_at.isoformat(),
+            "customer_name": " Olha\n Call ", "customer_phone": "+38 (050) 999-00-01", **data,
+        }, format="json")
+
+    def entered(self, *args, **kwargs) -> Booking:
+        res = self.enter(*args, **kwargs)
+        self.assertEqual(res.status_code, 201, res.data)
+        return Booking.objects.get(pk=res.data["id"])
+
+    def test_enter(self):
+        res = self.enter(provider_id=self.staff_member.pk)
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(
+            [res.data[key] for key in ("customer_name", "customer_phone", "has_account", "provider_name", "status")],
+            ["Olha Call", "+380509990001", False, "Staff Doe", "confirmed"])
+        self.assertEqual(self.times(), ["09:00", "11:00"])
+        self.assertRefused(self.book(), "not_free")
+        self.assertRefused(self.enter(), "not_free")
+        self.assertRefused(self.enter(clock="08:00"), "not_free")
+        self.assertEqual(self.entered(clock="11:00", customer_phone="").customer_phone, "")
+        self.assertEqual(len(self.listed(self.staff).data["results"]), 2)
+
+    def test_who_can_enter(self):
+        self.service.providers.add(self.owner_member)
+        self.work(0, "09:00", "12:00", self.owner_member)
+        self.assertEqual(self.enter(self.customer).status_code, 404)
+        self.assertEqual(self.enter(self.staff, provider_id=self.owner_member.pk).status_code, 403)
+        self.assertEqual(self.entered(self.staff).provider, self.staff)
+        self.assertRefused(self.enter(self.staff), "not_free")  # not silently with someone else
+        self.assertEqual(self.entered(self.admin).provider, self.owner)
+        self.staff_member.suspended_at = timezone.now()
+        self.staff_member.save()
+        self.assertEqual(self.enter(self.staff, "11:00").status_code, 403)
+
+    def test_input(self):
+        for field, value in [("customer_name", ""), ("customer_name", "evil.com"), ("customer_phone", "123")]:
+            res = self.enter(**{field: value})
+            self.assertEqual((res.status_code, list(res.data)), (400, [field]))
+        Service.objects.filter(pk=self.service.pk).update(is_hidden=True)
+        self.assertEqual(self.enter().status_code, 404)
+
+    def test_finish_and_erase_the_phone_number(self):
+        booking = self.entered()
+        apply_retention_rules()
+        booking.refresh_from_db()
+        self.assertEqual(booking.guest_phone, "+380509990001")
+        self.set_now("2027-01-04T13:00")
+        self.assertEqual(self.set_status(booking, "no_show").data["customer_phone"], None)
+        apply_retention_rules(dry_run=True)
+        booking.refresh_from_db()
+        self.assertEqual(booking.guest_phone, "+380509990001")
+        self.assertEqual(apply_retention_rules()["phone numbers in past bookings"], 1)
+        booking.refresh_from_db()
+        self.assertEqual((booking.guest_phone, booking.guest_name), ("", "Olha Call"))
+
+    def test_cancel_export_close_and_erase(self):
+        self.set_status(self.entered(), "cancelled")
+        event = self.call(self.owner, "get", "history", self.vendor.pk).data["results"][0]
+        self.assertEqual((event["target_name"], event["details"]["guest"]), (None, True))
+        self.assertNotIn("Olha", str(event))
+        booking = self.entered()
+        exported = self.call(self.owner, "post", "export", self.vendor.pk).data["bookings"]
+        self.assertEqual({b["customer"] for b in exported}, {"Olha Call"})
+        self.assertRefused(self.member_call(self.owner, "post", "member-suspend", self.staff_member), "has_bookings")
+        close_vendor(self.vendor)
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, "cancelled")
+        Vendor.objects.update(closed_at=timezone.now() - timedelta(days=366))
+        apply_retention_rules()
+        self.assertEqual(set(Booking.objects.values_list("guest_name", "guest_phone")), {("Deleted user", "")})
+
+    def test_database_needs_exactly_one_customer(self):
+        for values in ({"guest_name": ""}, {"customer": self.customer}):
+            with self.assertRaises(IntegrityError), transaction.atomic():
+                booking = self.entered()
+                Booking.objects.filter(pk=booking.pk).update(**values)
+
+
+class DeletedCustomerTests(BookingTestCase):
+    def test_account_deleted_while_booking(self):
+        """The request was already allowed, then waited for the deletion to finish."""
+        delete_account(self.customer)
+        with self.assertRaises(VendorError) as caught:
+            create_booking(self.customer, self.service, datetime(2027, 1, 4, 10, tzinfo=KYIV))
+        self.assertEqual(caught.exception.code, "account_deleted")
+        self.assertFalse(Booking.objects.exists())

@@ -18,9 +18,11 @@ from django.utils.translation import gettext as _
 from .models import Booking
 
 
-def send_created(booking: Booking) -> None:
+def send_created(booking: Booking, actor=None) -> None:
+    """`actor` is the member of the team who entered the booking, if it was not the customer."""
     _send(booking.customer, _("Booking confirmed: %(what)s"), "created_customer", booking)
-    _send(booking.provider, _("New booking: %(what)s"), "created_provider", booking)
+    if actor != booking.provider:
+        _send(booking.provider, _("New booking: %(what)s"), "created_provider", booking)
 
 
 def send_cancelled(booking: Booking, actor=None) -> None:
@@ -33,7 +35,7 @@ def send_cancelled(booking: Booking, actor=None) -> None:
 
 
 def _send(user, subject: str, template: str, booking: Booking) -> None:
-    if not user.is_active:
+    if user is None or not user.is_active:  # None: a guest, whose email address is not known
         return
     local = booking.starts_at.astimezone(ZoneInfo(booking.vendor.timezone))
     when = date_format(local, "j F Y, H:i")
@@ -44,7 +46,7 @@ def _send(user, subject: str, template: str, booking: Booking) -> None:
             "booking": booking,
             "vendor": booking.vendor,
             "first_name": user.first_name,
-            "customer": booking.customer.get_full_name(),
+            "customer": booking.customer_name,
             "provider": booking.provider.get_full_name(),
             "when": f"{date_format(local, 'l')}, {when}",
         }),

@@ -52,7 +52,7 @@ function describe({ action, target_name, details }: AuditEvent): string {
     case "service.hidden": return `hid the service ${quoted(details.name)}`;
     case "service.shown": return `made the service ${quoted(details.name)} visible again`;
     case "booking.cancelled":
-      return `cancelled the booking of ${person} (${String(details.name)}, ${
+      return `cancelled the booking of ${details.guest ? "a customer without an account" : person} (${String(details.name)}, ${
         new Date(String(details.starts_at)).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })})`;
     case "account.login": return details.site === "admin" ? "Logged in to the admin site" : "Logged in";
     case "account.logout_all": return "Logged out on all devices";

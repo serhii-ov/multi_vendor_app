@@ -1,6 +1,8 @@
 from django.utils import timezone
 from rest_framework import serializers
 
+from common.validators import no_links_validator, normalize_phone, phone_validator
+
 from .models import Booking
 
 COMMON = [
@@ -19,6 +21,31 @@ class CreateBookingSerializer(serializers.Serializer):
         max_digits=10, decimal_places=2, required=False,
         help_text="The price the customer saw. If it has changed since, nothing is booked.",
     )
+
+
+class EnterBookingSerializer(serializers.ModelSerializer):
+    """A booking the business enters for a customer without an account."""
+
+    service_id = serializers.UUIDField()
+    provider_id = serializers.UUIDField(
+        required=False, allow_null=True,
+        help_text="Id of a member. Empty: anyone who is free. Staff can only book themselves.",
+    )
+    customer_name = serializers.CharField(max_length=150, validators=[no_links_validator])
+    customer_phone = serializers.CharField(max_length=32, required=False, allow_blank=True)
+
+    class Meta:
+        model = Booking
+        fields = ["service_id", "starts_at", "provider_id", "customer_name", "customer_phone"]
+
+    def validate_customer_name(self, value):
+        return " ".join(value.split())
+
+    def validate_customer_phone(self, value):
+        value = normalize_phone(value)
+        if value:
+            phone_validator(value)
+        return value
 
 
 class WhenSerializer(serializers.Serializer):
@@ -53,7 +80,10 @@ class VendorBookingSerializer(serializers.ModelSerializer):
     """A booking as the business sees it."""
 
     provider_name = serializers.CharField(source="provider.get_full_name", read_only=True)
-    customer_name = serializers.CharField(source="customer.get_full_name", read_only=True)
+    customer_name = serializers.CharField(read_only=True)
+    has_account = serializers.SerializerMethodField(
+        help_text="False: entered by the business. The customer gets no emails and cannot cancel."
+    )
     customer_phone = serializers.SerializerMethodField(
         help_text="Only until the time of the booking is over, also if it was cancelled."
     )
@@ -68,12 +98,15 @@ class VendorBookingSerializer(serializers.ModelSerializer):
     class Meta:
         model = Booking
         fields = [
-            *COMMON, "customer_name", "customer_phone", "outside_work_time", "no_longer_provides",
+            *COMMON, "customer_name", "customer_phone", "has_account", "outside_work_time", "no_longer_provides",
         ]
         read_only_fields = fields
 
     def get_customer_phone(self, booking) -> str | None:
-        return booking.customer.phone_number if booking.ends_at > timezone.now() else None
+        return (booking.customer_phone or None) if booking.ends_at > timezone.now() else None
+
+    def get_has_account(self, booking) -> bool:
+        return booking.customer_id is not None
 
 
 class StatusSerializer(serializers.Serializer):

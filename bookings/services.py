@@ -29,9 +29,21 @@ def create_booking(customer, service: Service, starts_at: datetime, member_id=No
     Book `service`, with any free person if `member_id` is None. `price` is the one the
     customer saw: if it has changed since, nothing is booked.
     """
+    return _create(service, starts_at, member_id, price=price, customer=customer)
+
+
+def enter_booking(
+    service: Service, starts_at: datetime, name: str, phone: str = "", member_id=None, actor=None,
+) -> Booking:
+    """The business books a free time for someone without an account, who called or came by."""
+    return _create(service, starts_at, member_id, actor=actor, guest_name=name, guest_phone=phone)
+
+
+def _create(service, starts_at, member_id, price=None, actor=None, **customer) -> Booking:
+    """`customer` are the fields that say who comes: `customer`, or `guest_name` and `guest_phone`."""
     try:
         with transaction.atomic():
-            service = _lock_calendar(customer, service)
+            service = _lock_calendar(customer.get("customer"), service)
             if price is not None and price != service.price:
                 raise VendorError(
                     _("The price has changed. Reload the page to see the new one."),
@@ -40,12 +52,13 @@ def create_booking(customer, service: Service, starts_at: datetime, member_id=No
             provider = _choose_provider(service, starts_at, member_id)
             ends_at = starts_at + timedelta(minutes=service.duration_minutes)
             booking = Booking.objects.create(
-                vendor=service.vendor, service=service, customer=customer, provider=provider,
+                vendor=service.vendor, service=service, provider=provider,
                 starts_at=starts_at, ends_at=ends_at,
                 blocked_until=ends_at + timedelta(minutes=service.break_minutes),
                 service_name=service.name, price=service.price, currency=service.vendor.currency,
+                **customer,
             )
-            send_created(booking)
+            send_created(booking, actor)
             return booking
     except IntegrityError as exc:
         # The database has the last word, should the locks ever miss something.
@@ -69,9 +82,18 @@ def _lock_calendar(customer, service: Service) -> Service:
     Always in this order, which the other functions follow too, so that two requests never
     wait for each other. `no_key` still lets others add rows that point to these.
     """
-    people = Q(pk=customer.pk) | Q(vendor_memberships__services=service)
+    people = Q(vendor_memberships__services=service)
+    if customer:
+        people |= Q(pk=customer.pk)
     ids = set(get_user_model().objects.filter(people).values_list("pk", flat=True))
-    list(get_user_model().objects.select_for_update(no_key=True).filter(pk__in=ids).order_by("pk"))
+    locked_users = list(
+        get_user_model().objects.select_for_update(no_key=True).filter(pk__in=ids).order_by("pk")
+    )
+    if customer and not any(user.pk == customer.pk and user.is_active for user in locked_users):
+        # Deleted while this request was waiting: nobody would cancel the booking any more.
+        raise VendorError(
+            _("This account has been deleted."), "account_deleted", status.HTTP_409_CONFLICT
+        )
     vendor = Vendor.objects.select_for_update(no_key=True).filter(
         pk=service.vendor_id, is_active=True).first()
     locked = vendor and Service.objects.select_for_update(no_key=True).filter(
@@ -153,6 +175,7 @@ def _cancel(booking: Booking, side: str, actor=None) -> Booking:
         record(
             Action.BOOKING_CANCELLED, vendor=booking.vendor, actor=actor, target=booking.customer,
             name=booking.service_name, starts_at=booking.starts_at.isoformat(),
+            **({} if booking.customer else {"guest": True}),
         )
     send_cancelled(booking, actor)
     return booking
@@ -217,25 +240,36 @@ def mark_conflicts(vendor: Vendor, bookings: list[Booking]) -> None:
         )
 
 
-def _export(bookings, *people: str) -> list[dict]:
+def erase_guest_phones() -> int:
+    """Of bookings that are over: the business does not need them any more."""
+    return Booking.objects.filter(ends_at__lt=timezone.now()).exclude(guest_phone="").update(guest_phone="")
+
+
+def erase_guests(vendor: Vendor) -> None:
+    """The business was closed long ago. Guests become like people who deleted their account."""
+    vendor.bookings.filter(customer=None).update(guest_name="Deleted user", guest_phone="")
+
+
+def _export(bookings, with_customer=False, with_provider=False) -> list[dict]:
     return [
         {
             "service": b.service_name, "starts_at": b.starts_at, "ends_at": b.ends_at,
             "price": b.price, "currency": b.currency, "status": b.status,
             "cancelled_by": b.cancelled_by, "created_at": b.created_at, "business": b.vendor.name,
-            **{person: getattr(b, person).get_full_name() for person in people},
+            **({"customer": b.customer_name} if with_customer else {}),
+            **({"provider": b.provider.get_full_name()} if with_provider else {}),
         }
         for b in bookings.select_related("vendor", "customer", "provider")
     ]
 
 
 def export_vendor_bookings(vendor: Vendor) -> list[dict]:
-    return _export(vendor.bookings.all(), "customer", "provider")
+    return _export(vendor.bookings.all(), with_customer=True, with_provider=True)
 
 
 def export_user_bookings(user) -> dict:
     """The names of the customers belong to the business, so they are left out."""
     return {
-        "bookings": _export(user.bookings.all(), "provider"),
+        "bookings": _export(user.bookings.all(), with_provider=True),
         "bookings_as_provider": _export(user.provided_bookings.all()),
     }

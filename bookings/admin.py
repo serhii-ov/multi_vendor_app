@@ -7,10 +7,10 @@ from .models import Booking
 class BookingAdmin(admin.ModelAdmin):
     """To look at when there is a problem. The customer and the business make the changes."""
 
-    list_display = ["service_name", "vendor", "starts_at", "customer", "provider", "status"]
+    list_display = ["service_name", "vendor", "starts_at", "customer", "guest_name", "provider", "status"]
     list_filter = ["status"]
     list_select_related = ["vendor", "customer", "provider"]
-    search_fields = ["vendor__name", "customer__email", "provider__email", "service_name"]
+    search_fields = ["vendor__name", "customer__email", "guest_name", "provider__email", "service_name"]
     date_hierarchy = "starts_at"
 
     def has_add_permission(self, request):

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { bookingsApi, type VendorBooking } from "../bookingsApi";
 import { formatPrice } from "../format";
@@ -5,6 +6,7 @@ import { formatInZone, formatTimeInZone } from "../time";
 import { ErrorMessage, LoadStatus, useAction, useLoad } from "../ui";
 import { vendorsApi, type Membership } from "../vendorsApi";
 import { BookingList, StatusBadge } from "./BookingList";
+import { EnterBooking } from "./EnterBooking";
 
 /** Bookings of a business. Staff see only those with them. */
 export function VendorBookingsPage() {
@@ -14,6 +16,8 @@ export function VendorBookingsPage() {
 
 function VendorBookings({ vendorId }: { vendorId: string }) {
   const { data: me, error, reload } = useLoad(() => vendorsApi.detail(vendorId));
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState<VendorBooking | null>(null);
   if (!me) return <section className="card"><LoadStatus error={error} reload={reload} /></section>;
   return (
     <>
@@ -21,7 +25,23 @@ function VendorBookings({ vendorId }: { vendorId: string }) {
       <section className="card">
         <h1>{me.role === "staff" ? "Bookings with me" : "Bookings"}</h1>
         <p className="muted">All times are in the time zone of the business: {me.vendor.timezone}.</p>
-        <BookingList load={(when, page) => bookingsApi.ofVendor(vendorId, when, page)}>
+        {adding ? (
+          <EnterBooking me={me} onCancel={() => setAdding(false)}
+            onEntered={(booking) => {
+              setAdded(booking);
+              setAdding(false);
+            }} />
+        ) : (
+          <div className="actions">
+            <button onClick={() => { setAdded(null); setAdding(true); }}>Add a booking</button>
+          </div>
+        )}
+        {added && (
+          <p className="message" role="status">
+            Added: {added.customer_name}, {formatInZone(added.starts_at, me.vendor.timezone)} with {added.provider_name}.
+          </p>
+        )}
+        <BookingList key={added?.id} load={(when, page) => bookingsApi.ofVendor(vendorId, when, page)}>
           {(booking, onChanged) => <Item key={booking.id} me={me} booking={booking} onChanged={onChanged} />}
         </BookingList>
       </section>
@@ -52,6 +72,7 @@ function Item({ me, booking, onChanged }: {
           <p>{booking.service_name} with {booking.provider_name} · {formatPrice(booking.price, booking.currency)}</p>
           <p>
             {booking.customer_name}
+            {!booking.has_account && " (added by the business)"}
             {booking.customer_phone && <> · <a href={`tel:${booking.customer_phone}`}>{booking.customer_phone}</a></>}
           </p>
         </div>
@@ -83,7 +104,8 @@ function Item({ me, booking, onChanged }: {
             </>
           )}
           <button className="secondary" disabled={pending}
-            onClick={() => change("cancelled", `Cancel the booking of ${booking.customer_name} on ${when}? We email them.`)}>
+            onClick={() => change("cancelled", `Cancel the booking of ${booking.customer_name} on ${when}? ${
+              booking.has_account ? "We email them." : "Please call them: they get no email."}`)}>
             Cancel booking
           </button>
         </div>
