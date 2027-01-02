@@ -87,6 +87,12 @@ export interface PublicVendor extends Omit<Vendor, "created_at"> {
   staff: Pick<Member, "id" | "full_name" | "avatar" | "job_title">[]; // who can be booked
 }
 
+/** A moment when a service can start, and who is free then. */
+export interface FreeTime {
+  starts_at: string; // ISO 8601 in UTC
+  provider_ids: string[];
+}
+
 /** An invitation the current user has received. */
 export interface MyInvitation {
   id: string;
@@ -136,6 +142,10 @@ export const vendorsApi = {
 
   /** Works without logging in. */
   publicPage: (vendorId: string) => send<PublicVendor>(`/public/vendors/${vendorPath(vendorId)}`),
+
+  /** `date` is a day in the time zone of the business: "2027-01-31". Works without logging in. */
+  freeTimes: (vendorId: string, serviceId: string, date: string) =>
+    send<FreeTime[]>(`/public/vendors/${vendorPath(vendorId)}services/${serviceId}/free-times/?date=${date}`),
 
   company: (vendorId: string) => get<Company>(`${vendorPath(vendorId)}verification/`),
   /** Starts a new review, also if the company was verified before. */

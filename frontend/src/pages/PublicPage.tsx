@@ -1,8 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "react-router";
 import { formatDuration, formatPrice } from "../format";
 import { LoadStatus, useLoad } from "../ui";
 import { vendorsApi, type PublicVendor } from "../vendorsApi";
+import { FreeTimes } from "./FreeTimes";
 
 /** What customers see of a business. Opens by a direct link, without logging in. */
 export function PublicPage() {
@@ -43,32 +44,46 @@ function PublicBusiness({ vendorId }: { vendorId: string }) {
   );
 }
 
+type PublicService = PublicVendor["services"][number];
+
 function ServiceList({ vendor }: { vendor: PublicVendor }) {
   return (
     <section className="card">
       <h2>Services</h2>
       {vendor.services.length === 0 && <p>There are no services yet.</p>}
       <ul className="list">
-        {vendor.services.map((service) => {
-          const providers = vendor.staff.filter(({ id }) => service.provider_ids.includes(id));
-          return (
-            <li key={service.id}>
-              <div className="item">
-                <div className="grow">
-                  <strong>{service.name}</strong>
-                  <p className="muted">
-                    {formatDuration(service.duration_minutes)}
-                    {providers.length > 0 && ` · with ${providers.map((p) => p.full_name).join(", ")}`}
-                  </p>
-                  {service.description && <p className="pre-line">{service.description}</p>}
-                </div>
-                <strong>{formatPrice(service.price, vendor.currency)}</strong>
-              </div>
-            </li>
-          );
-        })}
+        {vendor.services.map((service) => <ServiceItem key={service.id} vendor={vendor} service={service} />)}
       </ul>
     </section>
+  );
+}
+
+function ServiceItem({ vendor, service }: { vendor: PublicVendor; service: PublicService }) {
+  const [open, setOpen] = useState(false);
+  const providers = vendor.staff.filter(({ id }) => service.provider_ids.includes(id));
+  return (
+    <li>
+      <div className="item">
+        <div className="grow">
+          <strong>{service.name}</strong>
+          <p className="muted">
+            {formatDuration(service.duration_minutes)}
+            {providers.length > 0 && ` · with ${providers.map((p) => p.full_name).join(", ")}`}
+          </p>
+          {service.description && <p className="pre-line">{service.description}</p>}
+        </div>
+        <strong>{formatPrice(service.price, vendor.currency)}</strong>
+      </div>
+      {providers.length > 0 && (
+        <div className="actions">
+          <button className="secondary" aria-expanded={open} aria-label={`Free times for ${service.name}`}
+            onClick={() => setOpen(!open)}>
+            {open ? "Hide free times" : "Free times"}
+          </button>
+        </div>
+      )}
+      {open && <FreeTimes vendor={vendor} serviceId={service.id} providers={providers} />}
+    </li>
   );
 }
 

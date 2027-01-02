@@ -26,3 +26,14 @@ export function zonedToIso(local: string, zone: string): string {
 /** "1 Jul 2026, 09:00" on the clocks of `zone`. */
 export const formatInZone = (iso: string, zone: string) =>
   new Date(iso).toLocaleString("en-GB", { timeZone: zone, dateStyle: "medium", timeStyle: "short" });
+
+/** "09:00" on the clocks of `zone`. */
+export const formatTimeInZone = (iso: string, zone: string) =>
+  new Date(iso).toLocaleTimeString("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit" });
+
+/** Today in `zone`, as "2027-01-31": Swedish dates are written the way <input type="date"> needs. */
+export const todayInZone = (zone: string) => new Date().toLocaleDateString("sv-SE", { timeZone: zone });
+
+/** The day `days` after `date`, both as "2027-01-31". */
+export const addDays = (date: string, days: number) =>
+  new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
