@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { Link } from "react-router";
+import { LegalPage, OPERATOR, Section } from "./legal";
 
 /**
  * The version people accept when they sign up. Change it together with the text, here and in
@@ -6,27 +7,10 @@ import type { ReactNode } from "react";
  */
 const TERMS_VERSION = "2027-01";
 
-/** Who runs the website. While anything is in [brackets], the page says that it is a draft. */
-const OPERATOR = {
-  name: "[company name]",
-  address: "[registered address]",
-  email: "[contact email]",
-  country: "[country]", // whose law applies
-};
-const isDraft = Object.values(OPERATOR).some((value) => value.startsWith("["));
-
 /** Opens without logging in. Only says what the website really does: keep it that way. */
 export function TermsPage() {
   return (
-    <article className="card">
-      <h1>Terms of service</h1>
-      <p className="muted">Version {TERMS_VERSION}</p>
-      {isDraft && (
-        <p className="message error" role="note">
-          This is a draft. The details of the company that runs this website are still missing.
-        </p>
-      )}
-
+    <LegalPage title="Terms of service" version={TERMS_VERSION} details={OPERATOR}>
       <Section title="1. Who we are">
         <p>
           Booking Marketplace is run by {OPERATOR.name}, {OPERATOR.address}. You can write to us
@@ -96,6 +80,7 @@ export function TermsPage() {
           <li>The business you book at sees your name, and your phone number until the booking is over.</li>
           <li>You can download the data of your account on your profile page at any time.</li>
         </ul>
+        <p>The <Link to="/privacy">privacy policy</Link> explains what we store, why and for how long.</p>
       </Section>
 
       <Section title="7. Deleting your account">
@@ -124,10 +109,6 @@ export function TermsPage() {
           of the law of the country where you live.
         </p>
       </Section>
-    </article>
+    </LegalPage>
   );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="terms"><h2>{title}</h2>{children}</section>;
 }

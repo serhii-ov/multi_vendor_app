@@ -72,6 +72,9 @@ function DetailsStep({ onDone }: { onDone: (registration: Registration) => void 
           <span>I accept the <a href="/terms" target="_blank">terms of service</a></span>
         </label>
         {errors.terms_accepted && <small className="field-error">{errors.terms_accepted}</small>}
+        <p className="muted">
+          How we use your data: <a href="/privacy" target="_blank">privacy policy</a>.
+        </p>
         <button disabled={pending}>{pending ? "Sending code…" : "Continue"}</button>
       </form>
       <p>Already have an account? <Link to="/login">Log in</Link></p>

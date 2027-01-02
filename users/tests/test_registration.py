@@ -364,8 +364,19 @@ class CustomUserModelTests(APITestCase):
         self.assertEqual(CustomUser.objects.filter(phone_number__isnull=True).count(), 2)
 
 
-class TermsTests(SimpleTestCase):
-    def test_version_is_that_of_the_page(self):
+class LegalPagesTests(SimpleTestCase):
+    def page(self, name):
+        return (Path(settings.BASE_DIR) / f"frontend/src/pages/{name}.tsx").read_text()
+
+    def test_version_of_the_terms(self):
         """Accounts save which version was accepted, so it must be the one people can read."""
-        page = (Path(settings.BASE_DIR) / "frontend/src/pages/TermsPage.tsx").read_text()
-        self.assertEqual(re.search(r'TERMS_VERSION = "([^"]+)"', page).group(1), settings.TERMS_VERSION)
+        version = re.search(r'TERMS_VERSION = "([^"]+)"', self.page("TermsPage")).group(1)
+        self.assertEqual(version, settings.TERMS_VERSION)
+
+    def test_privacy_policy_promises_the_real_periods(self):
+        page = self.page("PrivacyPage")
+        block = re.search(r"const DAYS = {(.*?)}", page, re.DOTALL).group(1)
+        days = {name: int(value) for name, value in re.findall(r"(\w+): (\d+)", block)}
+        self.assertEqual(days, {name: period.days for name, period in settings.RETENTION.items()})
+        hours = int(re.search(r"SIGN_UP_HOURS = (\d+)", page).group(1))
+        self.assertEqual(timedelta(hours=hours), settings.REGISTRATION["REGISTRATION_TTL"])
